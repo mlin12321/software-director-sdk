@@ -271,6 +271,24 @@ class TeamDocuments:
                     f"`{document.written_with}`, then propose again."
                 )
 
+    def missing_before_work(self, reader: Reader) -> str | None:
+        """What to tell a team's writer that starts on the work while a
+        document its team needs first is not written; None when none is
+        missing."""
+        team = reader.team
+        for protocol in self.kept_by(reader):
+            document = protocol.document
+            if not protocol.needed_before_work:
+                continue
+            written = self.store.read(team.session, team.keeps(document.name))
+            if not (written or "").strip():
+                return (
+                    f"Your team has no {document.name} yet. Look into what is "
+                    f"asked first, write the {document.name} with "
+                    f"`{document.written_with}`, then do this again."
+                )
+        return None
+
     def when_team_is_removed(self, reader: Reader) -> dict[str, str]:
         """Take out of a removed team's folder the documents that do not
         stay there for the team that has the folder next.

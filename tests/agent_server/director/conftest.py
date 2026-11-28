@@ -751,6 +751,14 @@ async def started_with_server(
     return service
 
 
+def session_spec(service: DirectorService, place: SessionTeam) -> None:
+    """Have the session of ``place`` hold a spec for it where it has none,
+    as its IC writes one before it works."""
+    ref = team_ref(place).keeps("spec")
+    if not (service.documents.read(place.session, ref) or "").strip():
+        service.documents.write(place.session, ref, "Nothing settled yet.\n")
+
+
 def _contracts_before_proposing(service: DirectorService, conversation_id: str) -> None:
     try:
         place = agent_actions.caller_of(service, UUID(conversation_id)).node
@@ -763,6 +771,16 @@ def _contracts_before_proposing(service: DirectorService, conversation_id: str) 
         service.documents.write(place.session, ref, "Nothing to keep yet.\n")
 
 
+def _spec_before_work(service: DirectorService, conversation_id: str) -> None:
+    try:
+        place = agent_actions.caller_of(service, UUID(conversation_id)).node
+    except Exception:  # noqa: BLE001  the call itself is refused for this
+        return
+    if "spec" not in service.team_types.type_of(place).documents:
+        return
+    session_spec(service, place)
+
+
 async def use(
     service: DirectorService,
     conversation_id: str | None,
@@ -771,11 +789,14 @@ async def use(
 ) -> DirectorObservation:
     """Call ``tool`` as the agent of ``conversation_id`` does: off the loop.
 
-    A team that proposes sub-teams is given contracts first where it has
-    none, as its IC writes them before it proposes; a test of what happens
-    without them calls the tool with ``call_tool``.
+    A team that proposes sub-teams or submits its work is given a spec
+    first where it has none, and one that proposes also contracts, as its
+    IC writes them before; a test of what happens without them calls the
+    tool with ``call_tool``.
     """
     assert conversation_id is not None
+    if tool.name in ("propose_teams", "submit_review"):
+        _spec_before_work(service, conversation_id)
     if tool.name == "propose_teams":
         _contracts_before_proposing(service, conversation_id)
     state = cast(ConversationState, SimpleNamespace(id=UUID(conversation_id)))
@@ -1342,7 +1363,14 @@ def server_config(repo_dir: Path, **config) -> Config:
 def attempt(
     service: DirectorService, conversation_id: str | None, tool: str, action: Action
 ) -> str | None:
-    """What the director says to an agent that is about to use ``tool``."""
+    """What the director says to an agent that is about to use ``tool``.
+
+    Its team is given a spec first where it has none, as its IC writes one
+    before it works; a test of what happens without one asks
+    ``guard_action`` itself.
+    """
+    if conversation_id:
+        _spec_before_work(service, conversation_id)
     event = cast(ActionEvent, SimpleNamespace(tool_name=tool, action=action))
     return service.confinement.guard_action(UUID(conversation_id or ""), event)
 

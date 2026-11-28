@@ -228,12 +228,47 @@ async def test_proposed_sub_teams_wait_for_the_manager(
     assert "approve_teams sets them up exactly as written" in told
 
 
+async def test_work_is_not_submitted_before_the_teams_spec_is_written(
+    service: DirectorService,
+):
+    await split_root(service)
+    conversation = ic(service, "services.api")
+    assert conversation is not None
+    done = {"summary": "Served."}
+
+    refused = call_tool(service, UUID(conversation), "submit_review", done)
+
+    assert refused.is_error and "no spec yet" in refused.text
+    assert node(service, "services.api").review is None
+    call_tool(
+        service,
+        UUID(conversation),
+        "write_spec",
+        {"command": "create", "file_text": "# API\n"},
+    )
+    # Nothing but the spec was missing: what refuses it now is its work.
+    again = call_tool(service, UUID(conversation), "submit_review", done)
+    assert "no spec yet" not in again.text
+
+
 async def test_sub_teams_are_not_proposed_before_their_contracts_are_written(
     service: DirectorService,
 ):
     conversation = ic(service)
     assert conversation is not None
     teams = {"teams": [team.model_dump() for team in SPLIT.teams]}
+
+    unplanned = call_tool(service, UUID(conversation), "propose_teams", teams)
+
+    # A team writes its spec before anything else.
+    assert unplanned.is_error and "no spec yet" in unplanned.text
+    assert "`write_spec`, then do this again" in unplanned.text
+    call_tool(
+        service,
+        UUID(conversation),
+        "write_spec",
+        {"command": "create", "file_text": "# Checkout\n"},
+    )
 
     refused = call_tool(service, UUID(conversation), "propose_teams", teams)
 

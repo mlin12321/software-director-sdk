@@ -35,6 +35,7 @@ class SpecProtocol(DocumentProtocolBase):
     usable_in_hand_over: ClassVar[bool] = True
     # How a removed team worked is where the next team in its folder starts.
     stays_when_team_is_removed: ClassVar[bool] = True
+    needed_before_work: ClassVar[bool] = True
     writer_class: ClassVar[type[DocumentWriterBase]] = SpecWriter
 
 

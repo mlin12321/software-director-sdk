@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from collections.abc import AsyncIterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 from uuid import UUID, uuid4
 
@@ -29,6 +30,8 @@ from openhands.sdk import LLM, Agent
 from openhands.sdk.conversation.request import AgentLaunchAdditions
 from openhands.sdk.conversation.state import ConversationExecutionStatus
 from openhands.sdk.errors import Conflict, NotFound, Unavailable, Unprocessable
+from openhands.sdk.event import ActionEvent
+from openhands.sdk.tool import Action
 from openhands.sdk.tool.registry import list_registered_tools
 from openhands.sdk.tool.spec import Tool
 from openhands.tools.apply_patch.definition import ApplyPatchAction
@@ -51,6 +54,7 @@ from tests.agent_server.director.conftest import (
     root_conversation,
     run_git,
     session_contracts,
+    session_spec,
     shipped,
     shipped_tools,
     tasked,
@@ -483,6 +487,7 @@ async def split_root(service: DirectorService, *children: SplitChild) -> None:
         return agent_actions.caller_of(service, UUID(conversation_id))
 
     session_contracts(service, node(service, "root"), "Nothing to keep yet.")
+    session_spec(service, node(service, "root"))
     agent_actions.propose_teams(
         service, caller("ic"), as_proposed(list(children)), [], ""
     )
@@ -743,6 +748,32 @@ async def test_reading_and_tools_that_name_no_file_are_never_refused(
     assert attempt(service, api_ic, "file_editor", view) is None
     command = TerminalAction(command="cat ../../README.md")
     assert attempt(service, api_ic, "terminal", command) is None
+
+
+async def test_an_ic_changes_no_file_before_its_teams_spec_is_written(
+    service: DirectorService, repo: Path
+):
+    await service.session_lifecycle.create_org(org_request(repo))
+    await service.work_queue.settled()
+    root = node(service, "root")
+    root_ic = agent_conversation(root, "ic")
+    assert root_ic is not None
+
+    def asked(tool: str, action: Action) -> str | None:
+        event = cast(ActionEvent, SimpleNamespace(tool_name=tool, action=action))
+        return service.confinement.guard_action(UUID(root_ic), event)
+
+    write = create(repo / "a.py")
+    look = FileEditorAction(command="view", path=str(repo / "README.md"))
+
+    # It may look into what is asked, with the terminal too, but not write.
+    assert "no spec yet" in (asked("file_editor", write) or "")
+    assert asked("file_editor", look) is None
+    assert asked("terminal", TerminalAction(command="ls")) is None
+
+    session_spec(service, root)
+
+    assert asked("file_editor", write) is None
 
 
 async def test_an_ic_is_refused_what_it_handed_to_a_sub_team_and_a_manager_all(

@@ -137,6 +137,20 @@ def _writes(service: DirectorService, caller: Caller, what: str) -> None:
         )
 
 
+def _started_on(service: DirectorService, node: SessionTeam) -> None:
+    """Refuse a writer that goes on while a document its team needs before
+    it works is not written.
+
+    Raises:
+        Invalid: With the document to write and the tool for it.
+    """
+    missing = service.org_settings.team_documents().missing_before_work(
+        service.team_types.reader_of(node)
+    )
+    if missing:
+        raise Invalid(missing)
+
+
 def node_context(service: DirectorService, caller: Caller) -> str:
     """Who the agent is and everything of the org that concerns its team."""
     context = service.team_context.context_of(caller.node, caller.role, in_full=True)
@@ -305,6 +319,7 @@ def propose_teams(
         raise Conflict(
             f"The sub-teams your {names.manager} approved are still being set up"
         )
+    _started_on(service, node)
     service.org_settings.team_documents().before_sub_teams_are_proposed(
         service.team_types.reader_of(node)
     )
@@ -593,6 +608,7 @@ def submit_review(service: DirectorService, caller: Caller, summary: str) -> str
         raise Conflict("Your team's work already waits for its review")
     if node.parent_id is None:
         raise Conflict("A session's work is reviewed from here; nothing is submitted")
+    _started_on(service, node)
     unfinished = [
         team
         for team in store.below(node.id)

@@ -46,7 +46,17 @@ def _scripted_org_llm(
         top_ic: The same for the IC of the top team, in place of its proposal.
         tasked: The sub-teams the top IC gives a task, which starts them.
     """
-    scripted = {"API": api_ic or [], "Web": web_ic or [], "Checkout": top_ic or []}
+
+    def planned(team: str, calls: list[tuple[str, dict]] | None) -> list:
+        # A team writes its spec before it works.
+        spec = ("write_spec", {"command": "create", "file_text": f"# {team}\n"})
+        return [spec, *calls] if calls else []
+
+    scripted = {
+        "API": planned("API", api_ic),
+        "Web": planned("Web", web_ic),
+        "Checkout": planned("Checkout", top_ic),
+    }
 
     def tool_call(name: str, arguments: dict) -> dict:
         # A value the script can know only when the call is made is given
@@ -136,7 +146,17 @@ def _scripted_org_llm(
         if last.role == "user" and "Your hand-over mode has ended" in text:
             return tool_call("submit_review", {"summary": "Shown, not served."})
         if last.role == "user" and "You are the IC of the team 'Checkout'" in text:
-            # The contracts first: sub-teams are not proposed without them.
+            # Its spec first: a team writes it before it works.
+            return tool_call(
+                "write_spec", {"command": "create", "file_text": "# Checkout\n"}
+            )
+        called = [call.name for m in messages for call in m.tool_calls or []]
+        if (
+            last.role == "tool"
+            and called == ["write_spec"]
+            and not scripted["Checkout"]
+        ):
+            # Then the contracts: sub-teams are not proposed without them.
             return tool_call(
                 "write_contracts",
                 {

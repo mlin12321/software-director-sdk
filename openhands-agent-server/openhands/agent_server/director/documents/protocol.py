@@ -44,6 +44,9 @@ class DocumentProtocolBase(ABC):
     needed_before_sub_teams: ClassVar[bool] = False
     """Whether a team must have written it before its writer may propose
     sub-teams."""
+    needed_before_work: ClassVar[bool] = False
+    """Whether a team must have written it before its writer changes files,
+    proposes sub-teams or submits work."""
     writer_class: ClassVar[type[DocumentWriterBase]] = EditorWriter
     """What carries out a call of its tool."""
 

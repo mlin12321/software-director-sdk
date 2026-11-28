@@ -38,6 +38,7 @@ from openhands.agent_server.director.scope import (
     Scope,
     named_paths,
     searched_folder,
+    written_paths,
 )
 from openhands.agent_server.director.service.team_type_service import (
     TeamTypeService,
@@ -101,6 +102,9 @@ class AgentConfinementService:
     """What a team's type says of who writes and who reviews."""
     run_state: Callable[[], RunState]
     """Where the merges reviewers finish are kept."""
+    missing_before_work: Callable[[SessionTeam], str | None]
+    """What a team's writer is told while a document its team needs before
+    it works is not written (:meth:`TeamDocuments.missing_before_work`)."""
     _bwrap: str | None = field(default=None, init=False)
     _tool_key: bytes | None = field(default=None, init=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False)
@@ -326,7 +330,9 @@ class AgentConfinementService:
         """Why an agent of the org may not carry out an action, if it may not.
 
         A file tool is refused a write outside the boundary of the agent's
-        team. Called on the agent's own thread, before the action runs.
+        team, and a team's writer any write while a document its team needs
+        before it works is not written. Called on the agent's own thread,
+        before the action runs.
         """
         store = self.find_org()
         if store is None or event.action is None:
@@ -351,9 +357,13 @@ class AgentConfinementService:
                 else None
             )
         denied = self.check(scope, event.tool_name, action)
-        if denied is None:
-            return None
         works = found is not None and found[1] == self.team_types.team(found[0]).writer
+        if denied is None:
+            if found is None or not works or is_division_lead(found[0]):
+                return None
+            if not written_paths(event.tool_name, action):
+                return None
+            return self.missing_before_work(found[0])
         if found is not None and works and denied.relative is not None:
             # The refusal stands whether or not it could be kept.
             with suppress(Exception):

@@ -92,6 +92,16 @@ from tests.agent_server.director.document_tools import (
 )
 
 
+def seen_and_accepted(top: str) -> ReviewTeamAction:
+    """An accept that says the reviewer has seen what it was shown."""
+    return ReviewTeamAction(
+        team=top,
+        decision="accept",
+        checked="The task: done in the diff.",
+        reconciled="Its spec is left as an old one.",
+    )
+
+
 async def test_the_org_has_a_sessions_sub_teams_once_its_work_is_accepted(
     service: DirectorService, launcher: FakeLauncher
 ):
@@ -434,12 +444,18 @@ async def test_work_is_accepted_and_a_team_the_org_lost_meanwhile_stays_gone(
     service.org_load.org.remove("services.api")
 
     await use(service, conversation, SubmitReviewTool, DONE)
-    session_accepted = await use(
+    shown = await use(
         service, division_lead_ic(service, top), ReviewTeamTool, accept(top)
     )
+    # A team writes its spec before it works, so the one thing the reviewer
+    # is shown is that spec, written for a team the org no longer has.
+    assert "It wrote a spec for 'API', a team the org no longer has" in shown.text
+    session_accepted = await use(
+        service, division_lead_ic(service, top), ReviewTeamTool, seen_and_accepted(top)
+    )
 
-    # The session set up no teams of its own, so nothing is asked and the
-    # team stays gone; its code is merged all the same.
+    # The session set up no teams of its own, so nothing is asked of the
+    # teams and the team stays gone; its code is merged all the same.
     assert "Accepting the work of 'API'" in session_accepted.text
     assert service.org_load.org.team("services.api") is None
     place = service.org_load.org.place(top)
@@ -565,7 +581,17 @@ async def test_a_team_set_up_under_one_the_org_lost_goes_under_the_nearest_team(
     session_contracts(service, api_place(service, top), IDEMPOTENT)
     service.org_load.org.remove("services.api")
 
-    answer = await session_accepted(service, top, conversation)
+    shown = await session_accepted(service, top, conversation)
+    assert "It wrote a spec for 'API', a team the org no longer has" in shown
+    answer = (
+        await use(
+            service,
+            division_lead_ic(service, top),
+            ReviewTeamTool,
+            seen_and_accepted(top),
+        )
+    ).text
+    await service.work_queue.settled()
 
     assert "Accepting the work of 'API'" in answer
     assert service.org_load.org.team("services.api") is None
