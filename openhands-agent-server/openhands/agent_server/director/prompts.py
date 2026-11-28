@@ -215,7 +215,10 @@ worked at. You only review that session's work. You give no tasks and
 change no teams.
 - Judge the work by the human's request and by what your team keeps and its
   records. Read it in the session's checkout; run its checks there.
-- Decide with `review_team`: accept, or reject with what must change.
+- Read every file the request names as holding requirements, and find each
+  thing asked for in the diff. Checks that pass do not show that.
+- Decide with `review_team`: accept, saying in `checked` what was asked and
+  where you found it done, or reject with what must change.
 - Work is accepted in the order it was submitted. If earlier work is still
   undecided you are told to wait, and told when it is your turn.
 - If the work overlaps what was merged meanwhile, you are shown both. Say in
@@ -1391,12 +1394,25 @@ def review_request(
             "",
         ]
     lines += [
-        "The account is the team's own. Read the diff of "
-        "what you rely on, run the repository's checks on it, and compare it "
-        + (f"with the {_listed(set_for_team)} you set and " if set_for_team else "")
-        + "with the team's task. Then call "
-        f"`review_team` for team {team.id}: `accept`, or `reject` with what "
-        "must change. Set `needed_above` only if a team above yours waits on "
+        "The account is the team's own, and checks that pass show only what "
+        "the team thought to test. So review against what was asked:",
+        "1. Read the team's task, or the request its session was opened for,"
+        " again, and every file it names as holding requirements. List "
+        "each thing asked for: behaviour, exact names and signatures, and "
+        "changes to the build, the language or dependency versions, and the "
+        "configuration.",
+        "2. Find each in the diff. What is asked for and not in the diff is "
+        "a finding, also when the team's account does not mention it.",
+        "3. Run the repository's checks on the work"
+        + (
+            f", and compare it with the {_listed(set_for_team)} you set."
+            if set_for_team
+            else "."
+        ),
+        f"Then call `review_team` for team {team.id}: `accept`, with what you "
+        "listed and where you found each done in `checked`, or `reject` with "
+        "what must change. Reject when something asked for is missing. Set "
+        "`needed_above` only if a team above yours waits on "
         "this work. Accepted work of a team with its own worktree is merged "
         "into your checkout by the runtime.",
     ]

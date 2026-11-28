@@ -105,6 +105,8 @@ An agent that runs its own tools (an `ACPAgent`: Claude Code, Codex) can be any 
 
 Agents act on the org through the tools in `director/tools/`, which run in-process: a tool resolves its caller with `OrgStore.find_by_conversation`, `director/agent_actions.py` checks the caller's role and place, and anything that touches a conversation (starting agents, sending messages, saving the tree) is queued with `DirectorService.work_queue.enqueue(effect, lane)`. Effects of one lane run in order and lanes run side by side: a place's id for its starts and messages, `review:<id>` and `headline:<id>` for its model calls, `org` for saves. An effect that must follow another has to share its lane. Keep it that way: tools run on agent threads and must not wait on a conversation, and nothing may call back into the store from a store listener. A start the server refuses because it runs `max_concurrent_runs` conversations waits in `StartLineService.when_there_is_room` (the place shows `waiting_to_start`) until a conversation stops running.
 
+**Work is accepted against what was asked.** A review request tells the reviewer to read the task or request and every file it names, and to find each thing asked for in the diff; passing checks are not enough. `review_team` refuses `accept` without `checked`, the reviewer's account of what was asked and where it found each done, as it refuses `reject` without findings.
+
 ## Agent types
 
 A team's type is its template (`agent_types.TeamTemplate`): a YAML file that names the members of such a team and says what they are told. There are no kinds of org beside it: every org runs the same steps, and what differs between teams is their type.

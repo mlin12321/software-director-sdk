@@ -1046,7 +1046,12 @@ def reject(node_id: str = "services.api") -> Any:
 
 
 def accept(node_id: str = "services.api", needed_above: str = "") -> Any:
-    return ReviewTeamAction(team=node_id, decision="accept", needed_above=needed_above)
+    return ReviewTeamAction(
+        team=node_id,
+        decision="accept",
+        checked="The task: done in the diff.",
+        needed_above=needed_above,
+    )
 
 
 async def split_api(service: DirectorService) -> None:

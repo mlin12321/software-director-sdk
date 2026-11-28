@@ -687,12 +687,15 @@ def review_team(
     needed_above: str,
     reconciled: str = "",
     choices: Sequence[DocumentChoice] = (),
+    checked: str = "",
 ) -> str:
     """Accept the work a team directly below submitted, or send it back.
 
     Args:
         choices: For the documents the work and the org each made
             something else of: which holds.
+        checked: What the work was asked to do and where the reviewer
+            found each done. Work is not accepted without it.
     """
     _has(service, caller, "review_team", "review the work of a team")
     team = _team_named(service, caller, place_id)
@@ -706,6 +709,12 @@ def review_team(
             raise Invalid("Say what must change before you can accept the work")
         service.reviews.request_changes(place_id, findings)
         return f"Sent back to {team.title!r} with what must change."
+    if not checked.strip():
+        raise Invalid(
+            "Say in `checked` what the work was asked to do, from the task or "
+            "request and every file it names, and where in the diff you found "
+            "each done. Reject the work if something asked for is missing."
+        )
     chosen = service.session_merges.document_choices(place_id, choices)
     service.reviews.check_accept(place_id, reconciled.strip())
     service.reviews.accept_review(

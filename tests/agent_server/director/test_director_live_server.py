@@ -124,7 +124,12 @@ def _scripted_org_llm(
             )
             if reviewed < len(waiting):
                 return tool_call(
-                    "review_team", {"team": waiting[reviewed], "decision": "accept"}
+                    "review_team",
+                    {
+                        "team": waiting[reviewed],
+                        "decision": "accept",
+                        "checked": "The task: done in the diff.",
+                    },
                 )
         if last.role == "user" and "in hand-over mode" in text:
             return {"role": "assistant", "content": "Nothing to pass on."}

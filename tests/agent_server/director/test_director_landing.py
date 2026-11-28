@@ -757,7 +757,12 @@ async def test_what_a_reviewer_reconciled_holds_only_for_what_it_was_shown(
     )
     service.org_load.team_memory.write("services/api", "spec.md", "# Orders")
     await use(service, conversation, SubmitReviewTool, DONE)
-    decided = ReviewTeamAction(team=top, decision="accept", reconciled="Refunds.")
+    decided = ReviewTeamAction(
+        team=top,
+        decision="accept",
+        checked="The task: done in the diff.",
+        reconciled="Refunds.",
+    )
 
     # Saying it is reconciled before being shown anything settles nothing.
     unseen = await use(service, division_lead_ic(service, top), ReviewTeamTool, decided)
@@ -1188,6 +1193,7 @@ async def test_a_reviewer_writes_the_spec_that_holds(service: DirectorService):
         return ReviewTeamAction(
             team=top,
             decision="accept",
+            checked="The task: done in the diff.",
             reconciled="Both.",
             merge_choices=[
                 DocumentChoice.model_validate(
@@ -1266,6 +1272,7 @@ async def test_a_reviewer_keeps_the_orgs_spec(service: DirectorService):
         ReviewTeamAction(
             team=top,
             decision="accept",
+            checked="The task: done in the diff.",
             reconciled="Theirs.",
             merge_choices=[
                 DocumentChoice(document="spec", folder="services/api", use="org")
@@ -1366,6 +1373,7 @@ async def test_a_spec_written_for_a_team_the_org_lost_is_left_to_the_team_that_h
         ReviewTeamAction(
             team=top,
             decision="accept",
+            checked="The task: done in the diff.",
             reconciled="Kept what holds.",
             merge_choices=[
                 DocumentChoice(
@@ -1578,7 +1586,12 @@ async def test_work_that_waited_for_the_human_is_merged_as_its_reviewer_decided(
         service,
         division_lead_ic(service),
         ReviewTeamTool,
-        ReviewTeamAction(team=top.id, decision="accept", merge_choices=[decided]),
+        ReviewTeamAction(
+            team=top.id,
+            decision="accept",
+            checked="The task: done in the diff.",
+            merge_choices=[decided],
+        ),
     )
     assert [e.id for e in node(service, "root").escalations] == [MERGE_WAITS]
     run_git(repo, "checkout", "--", "app.py")

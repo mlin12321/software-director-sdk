@@ -167,6 +167,14 @@ class ReviewTeamArguments(BaseModel):
         default_factory=list,
         description="What must change; required to reject.",
     )
+    checked: str = Field(
+        default="",
+        description=(
+            "Required to accept: each thing the task or request asks for, "
+            "taken from its text and from every file it names, and where in "
+            "the diff you found it done. Name what you could not verify."
+        ),
+    )
     needed_above: str = Field(
         default="",
         description=(
@@ -415,7 +423,9 @@ SUBMIT_REVIEW = ToolSpec(
 REVIEW_TEAM = ToolSpec(
     name="review_team",
     summary="IC only. Accept the work a team directly below yours submitted, or "
-    "reject it with what must change. Accepted work of a team with its "
+    "reject it with what must change. To accept, say in `checked` what the "
+    "work was asked to do and where you found each done. Accepted work of "
+    "a team with its "
     "own worktree is merged into your checkout. If your team changed "
     "nothing itself, accepted work goes on up without another review. "
     "Work is accepted in the order it was submitted. Work that changed "
@@ -434,6 +444,7 @@ REVIEW_TEAM = ToolSpec(
         action.needed_above,
         action.reconciled,
         action.merge_choices,
+        action.checked,
     ),
 )
 

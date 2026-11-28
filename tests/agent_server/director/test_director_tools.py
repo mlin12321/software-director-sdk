@@ -160,10 +160,47 @@ async def test_the_ic_writes_the_spec_its_sub_teams_inherit(service: DirectorSer
         service,
         division_lead_ic(service),
         ReviewTeamTool,
-        ReviewTeamAction(team=node(service, "root").id, decision="accept"),
+        ReviewTeamAction(
+            team=node(service, "root").id,
+            decision="accept",
+            checked="The task: done in the diff.",
+        ),
     )
 
     assert "integer cents" in (service.org_load.team_memory.read("spec.md") or "")
+
+
+async def test_work_is_not_accepted_without_what_the_reviewer_checked(
+    service: DirectorService,
+):
+    await use(
+        service, ic(service), SubmitReviewTool, SubmitReviewAction(summary="Done.")
+    )
+    top = node(service, "root").id
+
+    refused = await use(
+        service,
+        division_lead_ic(service),
+        ReviewTeamTool,
+        ReviewTeamAction(team=top, decision="accept", checked="  "),
+    )
+
+    assert refused.is_error and "`checked`" in refused.text
+    review = node(service, "root").review
+    assert review is not None and review.state == "pending"
+
+    accepted = await use(
+        service,
+        division_lead_ic(service),
+        ReviewTeamTool,
+        ReviewTeamAction(
+            team=top,
+            decision="accept",
+            checked="Go 1.21 in go.mod: go.mod line 3. The handler: rest/server.go.",
+        ),
+    )
+
+    assert not accepted.is_error
 
 
 async def test_proposed_sub_teams_wait_for_the_manager(
