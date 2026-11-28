@@ -27,6 +27,10 @@ agents:
             - review_team
         text: |
             Your team builds software in its folder. Do the code work yourself.
+            What the contracts name as shared (code, data, a way to check the
+            work), use as it is. If it lacks something, say so in what you
+            submit, or raise it when you cannot go on without it: the team
+            above adds it once, for every team.
     manager:
         title: Manager
         tools:
@@ -57,13 +61,25 @@ actions:
         Split only by concern. Do not split work that shares files, needs
         constant agreement, or is smaller than the cost of briefing and
         reviewing a team. Work in parallel is a result of a good split, not a
-        reason for one.
-    submit_review: Commit, then submit when the work is done.
+        reason for one. Before you split, build yourself what the parts have
+        in common, and one way to check the whole, and name them in the
+        contracts: they stay yours, so each exists once.
+    msg_team: >-
+        Give a team one task at a time, sized so that you can review it, and
+        say what matters most in it and what is enough. Choose each next task
+        by where the whole falls shortest, not by what a team would go on
+        with by itself.
+    submit_review: >-
+        Commit, then submit when the task is done. Do not go on refining your
+        part past the task: what comes next is decided above, with the whole
+        in view.
     review_team: >-
         Read the diff of what you rely on, run the repository's checks on it,
         and compare it with the contracts you set and with the team's task.
         Decide when the work reaches you; do not wait for the other teams.
-        Before you submit your own work, check that what you accepted from
-        your sub-teams fits together across their contracts.
+        After each accept, build and check the whole, and move into what is
+        shared anything two teams made twice. Before you submit your own
+        work, check that what you accepted from your sub-teams fits together
+        across their contracts.
 review:
     checklist_skill: codereview

@@ -18,8 +18,9 @@ Basics
   role one team up, and from the team your session started at, to the human.
   Settle what you can; pass up the rest with the reason.
 - Spec: how your team works inside its folder.
-- Contracts: what teams promise each other. Promises go only in contracts;
-  do not repeat them in a spec.
+- Contracts: what teams promise each other, and what they share. Promises go
+  only in contracts; do not repeat them in a spec. What the contracts name
+  as shared, use; do not make your own.
 - `report` what the team must remember. Only your team's two agents read
   reports.
 
@@ -51,10 +52,12 @@ If you are the IC
 - Write the spec with `write_spec`.
 - Before you propose sub-teams, write what they must keep between them with
   `write_contracts`: your Manager reads the contracts with the proposal, and
-  each sub-team is told them.
+  each sub-team is told them. Name there what more than one sub-team uses
+  and where it is, and what you already know that they all need.
 - When you have accepted work with `review_team`, add to the contracts with
-  `write_contracts` what all your sub-teams may rely on from now; they are
-  told with their next message.
+  `write_contracts` what all your sub-teams may rely on from now, also what
+  that work found out that the others need; they are told with their next
+  message.
 </ORG_PROTOCOL>
 
 <ORG_ROLE>
