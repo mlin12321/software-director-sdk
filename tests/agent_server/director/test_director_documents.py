@@ -37,10 +37,9 @@ from openhands.agent_server.director.documents.writer import (
     EditorWriter,
 )
 from openhands.agent_server.director.environment.git.git_store import GitStore
-from openhands.agent_server.director.org import OrgBase
+from openhands.agent_server.director.org import OrgBase, org_types_folders
 from openhands.agent_server.director.orgs import (
     SHIPPED_DOCUMENTS,
-    SHIPPED_TYPES,
     ResearchOrg,
     SoftwareOrg,
 )
@@ -52,7 +51,7 @@ from openhands.agent_server.director.service.team_type_service import (
     DIRECTOR_TOOL_NAMES,
 )
 from openhands.sdk.errors import Invalid
-from tests.agent_server.director.conftest import DEFAULT_TYPE, SHIPPED
+from tests.agent_server.director.conftest import DEFAULT_TYPE, RESPONSIBILITIES, SHIPPED
 
 
 NOTES = DocumentRef("services/api", "notes")
@@ -148,9 +147,9 @@ def test_the_shipped_documents_are_the_ones_the_shipped_types_keep():
     assert set(documents) == {"spec", "contracts", "report"}
     assert documents["spec"].written_with == "write_spec"
     assert documents["contracts"].written_with == "write_contracts"
-    for folder in SHIPPED_TYPES:
+    for folder in org_types_folders():
         for path in folder.glob("*.yaml"):
-            kind = read_type(path, DIRECTOR_TOOL_NAMES, documents)
+            kind = read_type(path, DIRECTOR_TOOL_NAMES, documents, RESPONSIBILITIES)
             assert set(kind.documents) == set(documents)
             assert all(kind.documents.values())
 
@@ -189,15 +188,13 @@ def test_a_type_says_what_a_document_holds_for_it_or_takes_the_documents_own(
         "description: Plans.\n"
         "agents:\n"
         "    ic:\n"
-        "        writes: true\n"
-        "        tools: [submit_review, review_team, propose_teams, approve_teams]\n"
-        "        lead_tools: [settle_teams]\n"
+        "        responsibilities: [writer, reviewer, manager]\n"
         "documents:\n"
         "    notes:\n"
         "    plan: The steps, in order.\n"
     )
 
-    kind = read_type(path, DIRECTOR_TOOL_NAMES, documents)
+    kind = read_type(path, DIRECTOR_TOOL_NAMES, documents, RESPONSIBILITIES)
 
     assert kind.documents == {
         "notes": "Notes of the team.",
@@ -212,15 +209,13 @@ def test_a_type_cannot_keep_a_document_there_is_none_of(tmp_path: Path):
         "description: Plans.\n"
         "agents:\n"
         "    ic:\n"
-        "        writes: true\n"
-        "        tools: [submit_review, review_team, propose_teams, approve_teams]\n"
-        "        lead_tools: [settle_teams]\n"
+        "        responsibilities: [writer, reviewer, manager]\n"
         "documents:\n"
         "    roadmap:\n"
     )
 
     with pytest.raises(InvalidAgentType, match="no document named roadmap"):
-        read_type(path, DIRECTOR_TOOL_NAMES, {})
+        read_type(path, DIRECTOR_TOOL_NAMES, {}, RESPONSIBILITIES)
 
 
 def test_a_document_without_a_protocol_is_a_plain_text(

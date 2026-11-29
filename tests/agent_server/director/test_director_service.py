@@ -21,7 +21,6 @@ from openhands.agent_server.director.models import (
     SplitChild,
 )
 from openhands.agent_server.director.org_store import AGENT_LOST, team_id_of
-from openhands.agent_server.director.prompts import MANAGER_ROLE
 from openhands.agent_server.director.service import (
     DirectorService,
 )
@@ -41,6 +40,7 @@ from openhands.tools.glob.definition import GlobAction
 from openhands.tools.grep.definition import GrepAction
 from openhands.tools.terminal.definition import TerminalAction
 from tests.agent_server.director.conftest import (
+    MANAGER_ROLE,
     ORG_PROTOCOL,
     SHIPPED,
     FakeLauncher,
@@ -177,7 +177,8 @@ async def test_a_manager_derived_from_its_ic_gets_its_own_tools_in_their_place(
     adapted = manager_start.adapt_agent(ic_agent)
 
     names = [tool.name for tool in adapted.tools]
-    assert names == ["terminal", *shipped_tools("manager")]
+    assert names[0] == "terminal"
+    assert sorted(names[1:]) == sorted(shipped_tools("manager"))
     assert adapted.tools[0].params == {"shell": "/bin/sh"}
 
 

@@ -311,10 +311,15 @@ class TeamMemberStartService:
         if parent_conversation is None:
             raise NotFound(f"Team {place_id} has nobody to derive its {role} from")
         parent_id = UUID(parent_conversation)
-        # A team given a profile of its own starts its IC from it; its
-        # Manager, like every Manager, is derived from the IC.
+        # A team given a profile of its own starts the member that works
+        # in its folder from it. Every other member is derived from that
+        # one, unless the team's type names a profile for it.
         works = role == self.team_types.team(place).writer
-        profile = place.agent_profile if works else None
+        profile = (
+            place.agent_profile
+            if works
+            else self.team_types.type_of(place).profile_of(role)
+        )
         kind = await (
             launcher.profile_kind(profile)
             if profile

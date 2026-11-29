@@ -28,10 +28,6 @@ from openhands.agent_server.director.org_store import (
     team_id_of,
     team_ref,
 )
-from openhands.agent_server.director.prompts import (
-    DIVISION_LEAD_IC_ROLE,
-    DIVISION_LEAD_MANAGER_ROLE,
-)
 from openhands.agent_server.director.routing import USAGE_ID
 from openhands.agent_server.director.run_state import SESSION
 from openhands.agent_server.director.service import DirectorService
@@ -49,6 +45,8 @@ from openhands.agent_server.director.tools.definition import (
 from openhands.sdk.conversation.state import ConversationExecutionStatus
 from openhands.sdk.errors import NotFound, OperationFailed
 from tests.agent_server.director.conftest import (
+    DIVISION_LEAD_IC_ROLE,
+    DIVISION_LEAD_MANAGER_ROLE,
     DONE,
     FINDING,
     JOBS,

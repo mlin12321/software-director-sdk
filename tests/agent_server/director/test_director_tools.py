@@ -17,7 +17,6 @@ from openhands.agent_server.director.models import (
 from openhands.agent_server.director.org_store import (
     team_id_of,
 )
-from openhands.agent_server.director.prompts import MANAGER_ROLE
 from openhands.agent_server.director.service import (
     DirectorService,
 )
@@ -51,6 +50,7 @@ from openhands.sdk.errors import NotFound
 from tests.agent_server.director.conftest import (
     APPROVE,
     CENTS,
+    MANAGER_ROLE,
     ORG_PROTOCOL,
     PRUNE_API,
     SPLIT,
@@ -585,8 +585,8 @@ async def test_each_agent_sees_the_threads_it_takes_part_in(service: DirectorSer
     def threads(node_id: str) -> list[tuple[str, str, list[tuple[str, str]]]]:
         return [
             (
-                thread.manager_node_id,
-                thread.ic_node_id,
+                thread.ends[0].node_id,
+                thread.ends[1].node_id,
                 [(message.sender, message.text) for message in thread.messages],
             )
             for thread in service.team_context.threads_of(node(service, node_id))

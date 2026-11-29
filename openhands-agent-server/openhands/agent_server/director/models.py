@@ -377,33 +377,40 @@ class OrgNodeDetail(BaseModel):
 
 
 class ThreadMessage(BaseModel):
-    """One message between a Manager and an IC."""
+    """One message of one agent to another."""
 
     at: str = Field(description="ISO 8601 timestamp.")
-    sender: str = Field(description="Which of the two wrote it.")
+    sender: str = Field(
+        description="The member that wrote it, by the name its team's type gives."
+    )
     text: str = Field(min_length=1)
 
 
-class Thread(BaseModel):
-    """Everything one Manager and one IC have said to each other, or
-    everything the IC of the team above has written to an IC."""
+class ThreadEnd(BaseModel):
+    """One of the two agents of a thread: a member of a team."""
 
-    manager_node_id: str = Field(
+    model_config = ConfigDict(frozen=True)
+
+    node_id: str = Field(description="The team it belongs to.")
+    member: str = Field(description="What its team's type names it.")
+
+
+class Thread(BaseModel):
+    """Everything two agents have said to each other: two members of one
+    team, or a member of a team and one of a team directly below, which is
+    written to and does not write back."""
+
+    ends: tuple[ThreadEnd, ThreadEnd] = Field(
         description=(
-            "The team the Manager belongs to; when ``ic_to_ic``, the team "
-            "of the IC that writes."
+            "The two agents: of two teams, the one of the team above "
+            "first; of one team, in the order of their names."
         )
     )
-    ic_node_id: str = Field(
-        description=(
-            "The team the IC belongs to: the Manager's own, or one directly below it."
-        )
-    )
-    ic_to_ic: bool = Field(
+    gives_work: bool = Field(
         default=False,
         description=(
-            "Whether these are the messages of the IC of the team above to "
-            "this IC, which go one way, and not a Manager's."
+            "Whether these are the messages of the member that gives the "
+            "team below its work: its tasks, which go one way."
         ),
     )
     messages: list[ThreadMessage] = Field(default_factory=list)
@@ -992,6 +999,17 @@ class MemberInfo(BaseModel):
 
     name: str = Field(description="What the type names it: an agent's `role`.")
     title: str = Field(description="What it is called in words for a person.")
+    responsibilities: list[str] = Field(
+        default_factory=list,
+        description="What it is responsible for, by the name of each.",
+    )
+    sas_profile: str | None = Field(
+        default=None,
+        description=(
+            "The agent profile the type says it runs on; none when it runs "
+            "on what its team does."
+        ),
+    )
     writes: bool = Field(description="Whether it works in the team's folder.")
     reviews: bool = Field(description="Whether it reviews the work of the teams below.")
     oversees: bool = Field(
@@ -1469,7 +1487,7 @@ class DocumentChoice(BaseModel):
 
 
 class TeamChoice(BaseModel):
-    """What a Manager decides about a team that waits for it."""
+    """What is decided about a team that waits to be settled."""
 
     team: str = Field(description="The id of the waiting team.")
     use: Literal["org", "session"] = Field(

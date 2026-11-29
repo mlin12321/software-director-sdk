@@ -766,25 +766,39 @@ export interface DirectorReport {
   id?: string;
 }
 
-/** One message between a Manager and an IC. */
+/** One message of one agent to another. */
 export interface DirectorThreadMessage {
   /** ISO 8601 timestamp. */
   at: string;
-  /** Which of the two wrote it. */
+  /** The member that wrote it, by the name its team's type gives. */
   sender: DirectorAgentRole;
   text: string;
 }
 
+/** One of the two agents of a thread: a member of a team. */
+export interface DirectorThreadEnd {
+  /** The team it belongs to. */
+  node_id: DirectorNodeId;
+  /** What its team's type names it. */
+  member: DirectorAgentRole;
+}
+
 /**
- * What one Manager and one IC have said to each other, oldest first. The IC
- * is the Manager's own, or the IC of a team directly below it. With
- * `ic_to_ic`, what the IC of the team above wrote to an IC instead: those go
- * one way, and `manager_node_id` is then the team of the IC that writes.
+ * Everything two agents have said to each other, oldest first: two members
+ * of one team, or a member of a team and one of a team directly below, which
+ * is written to and does not write back.
  */
 export interface DirectorThread {
-  manager_node_id: DirectorNodeId;
-  ic_node_id: DirectorNodeId;
-  ic_to_ic?: boolean;
+  /**
+   * The two agents: of two teams, the one of the team above first; of one
+   * team, in the order of their names.
+   */
+  ends: [DirectorThreadEnd, DirectorThreadEnd];
+  /**
+   * Whether these are the messages of the member that gives the team below
+   * its work: its tasks, which go one way.
+   */
+  gives_work?: boolean;
   messages: DirectorThreadMessage[];
 }
 
@@ -1209,6 +1223,13 @@ export interface DirectorMemberInfo {
   name: DirectorAgentRole;
   /** What it is called in words for a person. */
   title: string;
+  /** What it is responsible for, by the name of each. */
+  responsibilities?: string[];
+  /**
+   * The agent profile the type says it runs on; none when it runs on what
+   * its team does.
+   */
+  sas_profile?: string | null;
   /** Whether it works in the team's folder. */
   writes: boolean;
   /** Whether it reviews the work of the teams below. */

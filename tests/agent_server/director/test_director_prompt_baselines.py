@@ -12,12 +12,12 @@ from pathlib import Path
 import pytest
 
 from tests.agent_server.director.conftest import (
-    LAB,
     FakeLauncher,
     an_org,
     division_lead_of,
     node,
     started,
+    write_lab,
 )
 
 
@@ -63,9 +63,9 @@ async def test_what_a_member_with_a_name_of_its_own_is_told_of_the_org(
     repo: Path, launcher: FakeLauncher, tmp_path: Path, member: str
 ):
     config = tmp_path / "config" / "director.yaml"
-    (config.parent / "types").mkdir(parents=True)
+    config.parent.mkdir(parents=True)
     config.write_text("")
-    (config.parent / "types" / "lab.yaml").write_text(LAB)
+    write_lab(config.parent)
     service = await an_org(repo, launcher, config, agent_type="lab")
 
     try:

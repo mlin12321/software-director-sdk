@@ -240,16 +240,19 @@ def _checked(
         # A type may name the profile its teams run on. The proposal's own
         # choice holds over it. It need not be among the profiles an IC
         # may choose: whoever runs the server wrote the type.
-        if not child.agent_profile and kind.sas_profile:
-            if not service.org_run.profile_exists(kind.sas_profile):
+        # A member may run on a profile of its own, whatever the team does.
+        for profile in kind.profiles:
+            if not service.org_run.profile_exists(profile):
                 raise Invalid(
                     f"Sub-team {child.title!r} cannot be of the type "
                     f"{kind.name!r}: that type runs on the agent profile "
-                    f"{kind.sas_profile!r}, and this server has none of that "
+                    f"{profile!r}, and this server has none of that "
                     "name. Choose another type, or raise it with "
                     "raise_escalation."
                 )
-            child = child.model_copy(update={"agent_profile": kind.sas_profile})
+        of_type = kind.profile_of(kind.writer)
+        if not child.agent_profile and of_type:
+            child = child.model_copy(update={"agent_profile": of_type})
         children.append(child)
     proposed = proposed._replace(children=children)
     split = normalize_split(store, place, proposed.children, proposed.keep)
@@ -368,6 +371,29 @@ def propose_teams(
         f"Sent to your {names.manager}. Nothing is set up until it approves; you "
         "will hear either way."
     )
+
+
+def msg_member(service: DirectorService, caller: Caller, member: str, text: str) -> str:
+    """Send a message to another member of the caller's own team, named as
+    its type names it or as it is called."""
+    _has(service, caller, "msg_member", "message a member of its team")
+    node = caller.node
+    team = service.team_types.team(node)
+    text = text.strip()
+    if not text:
+        raise Invalid("A message cannot be empty")
+    asked = member.strip().lower()
+    others = [name for name in team.members if name != caller.role]
+    found = next(
+        (name for name in others if asked in (name, team.title(name).lower())), None
+    )
+    if found is None:
+        raise Invalid(
+            f"{member.strip()!r} is no other member of your team. The others: "
+            f"{', '.join(team.title(name) for name in others) or 'none'}"
+        )
+    service.team_messaging.send_msg(node.id, caller.role, node.id, found, text)
+    return f"Sent to your {team.title(found)}."
 
 
 def msg_ic(service: DirectorService, caller: Caller, text: str, team: str) -> str:

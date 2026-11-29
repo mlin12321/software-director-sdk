@@ -311,15 +311,15 @@ async def test_an_ic_writes_to_the_ic_of_a_team_below_and_to_no_other(
         [thread] = [
             t
             for t in service.team_context.threads_of(node(service, team))
-            if t.ic_to_ic
+            if t.gives_work
         ]
-        assert (thread.manager_node_id, thread.ic_node_id) == (
+        assert (thread.ends[0].node_id, thread.ends[1].node_id) == (
             node(service, "root").id,
             node(service, API).id,
         )
         assert [message.text for message in thread.messages] == [hint.text]
     assert not any(
-        t.ic_to_ic for t in service.team_context.threads_of(node(service, WEB))
+        t.gives_work for t in service.team_context.threads_of(node(service, WEB))
     )
 
 

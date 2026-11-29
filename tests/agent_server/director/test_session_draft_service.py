@@ -8,11 +8,13 @@ from openhands.agent_server.director.models import (
     Report,
     RoutedRequest,
     TeamEvent,
+    ThreadEnd,
     ThreadMessage,
 )
 from openhands.agent_server.director.run_state import RunState
 from openhands.agent_server.director.service.session_draft_service import (
     SessionDraftService,
+    thread_ends,
     thread_name,
 )
 
@@ -99,24 +101,39 @@ def test_removed_teams_are_kept_by_session(drafts: SessionDraftService):
     assert [kept.id for kept in drafts.former("two")] == ["pay"]
 
 
+def end(node_id: str, member: str = "ic") -> ThreadEnd:
+    return ThreadEnd(node_id=node_id, member=member)
+
+
 def test_threads_are_taken_with_the_place_that_wrote_or_read_them(
     drafts: SessionDraftService,
 ):
     said = ThreadMessage(at=AT, sender="ic", text="Done.")
-    drafts.keep_message(thread_name("above", "place", False), said)
-    drafts.keep_message(thread_name("place", "below", True), said)
-    drafts.keep_message(thread_name("above", "beside", False), said)
+    drafts.keep_message(thread_name(end("above", "manager"), end("place")), said)
+    drafts.keep_message(thread_name(end("place"), end("below")), said)
+    drafts.keep_message(thread_name(end("above", "manager"), end("beside")), said)
 
-    assert drafts.thread(thread_name("above", "place", False)) == [said]
+    assert drafts.thread(thread_name(end("above", "manager"), end("place"))) == [said]
 
     taken = drafts.take_threads("place")
 
     assert sorted(thread.file for thread in taken) == [
-        ".threads-ic/place/below.json",
-        ".threads/above/place.json",
+        ".threads/above/manager/place/ic.json",
+        ".threads/place/ic/below/ic.json",
     ]
-    assert drafts.thread(thread_name("above", "place", False)) == []
-    assert drafts.thread(thread_name("above", "beside", False)) == [said]
+    assert drafts.thread(thread_name(end("above", "manager"), end("place"))) == []
+    assert drafts.thread(thread_name(end("above", "manager"), end("beside"))) == [said]
+
+
+def test_two_members_of_one_team_share_a_thread_whoever_writes():
+    ic, manager, adviser = (
+        end("place", member) for member in ("ic", "manager", "adviser")
+    )
+
+    assert thread_name(ic, manager) == thread_name(manager, ic)
+    # Each pair of members has a thread of its own.
+    assert thread_name(ic, adviser) != thread_name(ic, manager)
+    assert thread_ends(thread_name(manager, ic)) == (ic, manager)
 
 
 def test_a_document_is_passed_to_a_place_once(drafts: SessionDraftService):

@@ -250,8 +250,10 @@ describe('DirectorClient', () => {
 
   it('reads the threads of a node', async () => {
     const thread = {
-      manager_node_id: 'root',
-      ic_node_id: 'payments.api',
+      ends: [
+        { node_id: 'root', member: 'manager' },
+        { node_id: 'payments.api', member: 'ic' },
+      ],
       messages: [{ at: '2026-11-01T00:00:00+00:00', sender: 'manager', text: 'Status?' }],
     };
     const fetchMock = mockFetch(() => jsonResponse([thread]));

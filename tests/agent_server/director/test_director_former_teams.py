@@ -169,7 +169,7 @@ async def test_a_team_put_in_another_teams_directory_gets_none_of_its_memory(
     ]
     assert former.compacted_report == "SQLite, no cache."
     assert [thread.file for thread in former.threads] == [
-        f".threads-ic/{node(service, 'root').id}/{orders.id}.json"
+        f".threads/{node(service, 'root').id}/ic/{orders.id}/ic.json"
     ]
 
 
@@ -383,7 +383,9 @@ async def test_what_was_said_to_a_manager_is_archived_with_its_team(
     await replace(service, ORDERS, keep=["Web"])
 
     [former] = former_of(service, API)
-    assert f".threads/{api}/{api}.json" in [thread.file for thread in former.threads]
+    assert f".threads/{api}/ic/{api}/manager.json" in [
+        thread.file for thread in former.threads
+    ]
     assert service.team_context.threads_of(node(service, API)) == []
 
 

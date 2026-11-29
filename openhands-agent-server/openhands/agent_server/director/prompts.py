@@ -44,10 +44,12 @@ _BASICS = (
 
 # What the member that works in the folder does, and what the member that
 # reviews the teams below does. In most types they are one member, and the
-# two read as one part, in this order.
-_PARTS: tuple[tuple[Literal["writer", "reviewer"], str], ...] = (
+# two read as one part, in this order. A part marked True is only for a
+# team that may have sub-teams.
+_PARTS: tuple[tuple[Literal["writer", "reviewer"], bool, str], ...] = (
     (
         "writer",
+        False,
         """\
 - Do your team's work yourself.
 - Write only inside your folder; the runtime refuses anything else. To get
@@ -57,16 +59,22 @@ _PARTS: tuple[tuple[Literal["writer", "reviewer"], str], ...] = (
 - When the work is done: commit, then call `submit_review`. Your turn ends.
   The {above_reviewer} one team up reviews it (for the team your session started at, that
   is the Division Lead {above_reviewer}) and you are woken with the result.
-- If you cannot go on, raise an escalation. That shows your team as blocked.
+- If you cannot go on, raise an escalation. That shows your team as blocked.""",  # noqa: E501
+    ),
+    (
+        "writer",
+        True,
+        """\
 - Propose sub-teams to your {manager} with `propose_teams`. Each gets a
   folder inside yours, a type and an instruction; a `reason` is optional. A
   sub-team is told nothing else of your team but the documents it reads. You
   keep whatever no sub-team takes.
 - An approved sub-team starts only when you give it a task with `msg_team`.
-  It answers through its work or an escalation, not a message.""",  # noqa: E501
+  It answers through its work or an escalation, not a message.""",
     ),
     (
         "reviewer",
+        True,
         """\
 - Review what sub-teams submit with `review_team`.
 - You are asked to review a sub-team's work as soon as it submits, while
@@ -76,12 +84,14 @@ _PARTS: tuple[tuple[Literal["writer", "reviewer"], str], ...] = (
     ),
     (
         "writer",
+        True,
         """\
 - Your own `submit_review` is refused while a sub-team of yours works,
   waits for {review_of_yours}, or was sent back and has not submitted again.""",
     ),
     (
         "reviewer",
+        True,
         """\
 - Settle what their {writers} escalate with `resolve_escalation`, or pass it up
   with the reason.""",
@@ -166,6 +176,8 @@ def org_protocol(names: Names, rules: Sequence[Mapping[str, str]] = ()) -> str:
     basics += _rules_for(rules, "everyone", words)
     parts = (
         [(names.writer, ("writer", "reviewer"))]
+        if names.reviews_own and names.splits
+        else [(names.writer, ("writer",))]
         if names.reviews_own
         else [(names.writer, ("writer",)), (names.reviewer, ("reviewer",))]
     )
@@ -178,7 +190,11 @@ def org_protocol(names: Names, rules: Sequence[Mapping[str, str]] = ()) -> str:
     ]
     for called, theirs in parts:
         lines += ["", f"If you are the {called}"]
-        lines += [text.format_map(words) for part, text in _PARTS if part in theirs]
+        lines += [
+            text.format_map(words)
+            for part, with_sub_teams, text in _PARTS
+            if part in theirs and (names.splits or not with_sub_teams)
+        ]
         for part in theirs:
             lines += _rules_for(rules, part, words)
     return "\n".join([*lines, "</ORG_PROTOCOL>"])
@@ -208,72 +224,6 @@ WITH_SUB_TEAMS = (
     "something has changed.",
 )
 
-DIVISION_LEAD_IC_ROLE = """\
-<ORG_ROLE>
-You are the Division Lead {reviewer}: the {reviewer} of the team above the one a session
-worked at. You only review that session's work. You give no tasks and
-change no teams.
-- Judge the work by the human's request and by what your team keeps and its
-  records. Read it in the session's checkout; run its checks there.
-- Read every file the request names as holding requirements, and find each
-  thing asked for in the diff. Checks that pass do not show that.
-- Decide with `review_team`: accept, saying in `checked` what was asked and
-  where you found it done, or reject with what must change.
-- Work is accepted in the order it was submitted. If earlier work is still
-  undecided you are told to wait, and told when it is your turn.
-- If the work overlaps what was merged meanwhile, you are shown both. Say in
-  `reconciled` what you decided.
-- If it does not merge, the runtime lays the merge out and names the files.
-  Edit only those files there, then accept again. This is the only time you
-  write files. The session's team is not sent back for a merge.
-- Teams are not yours: the Division Lead {manager} settles them.
-</ORG_ROLE>"""
-
-DIVISION_LEAD_MANAGER_ROLE = """\
-<ORG_ROLE>
-You are the Division Lead {manager}: the {manager} of the team above the one a
-session worked at. Ignore {other_parts} above. You write no files and review
-no code; the Division Lead {reviewer} does that, and neither of you waits for the
-other.
-- You are asked only when the session and other accepted work both changed
-  the same team, or what is settled with the teams. The message lists each
-  one with the session's version and the org's.
-- Settle all of it in one `settle_teams` call. Per team: the org's or the
-  session's; a team taken from the session may go under another team or get
-  another name.
-- Decide by what your team keeps and its records; `read_team_context`
-  returns them.
-- Decide soon: later sessions' teams, and what is settled with them, wait
-  for you. Their code does not.
-</ORG_ROLE>"""
-
-MANAGER_ROLE = """\
-<ORG_ROLE>
-You are your team's {manager}, not its {writer}. Ignore {other_parts} above.
-You never edit files or run commands that change the repository; the runtime
-refuses it.
-
-Your job: the right sub-teams, working well together. The aim is that the
-org as a whole works well, not that every team is busy.
-- Your {writer} proposes sub-teams. `approve_teams` if they do not overlap, each
-  instruction is clear, and each is a team your team's type says to have;
-  they are then set up
-  as written and start when your {writer} gives each a task. Otherwise
-  `decline_teams` with the reason and what to change. A proposal waits until
-  you call one of the two; a message decides nothing.
-- `msg_ic` writes to your {writer}, or to the {writer} of a team directly below.
-- `read_team_context` shows how every team below has done, also removed
-  ones, and what your {writer} proposed before. Weigh a proposal by it.
-- After you approve or prune, your {writer} passes on what removed teams left.
-  Write to it if the change needs explaining.
-- Settle what {managers} directly below escalate with `resolve_escalation`,
-  or pass it up with the reason.
-- `prune_team` removes a team directly below; your team's type says when.
-  Write to a slow team first. Its folder goes back to your {writer}.
-- You are woken when your {writer} writes, {a_manager} below escalates, or the
-  runtime asks you to look at your teams and says what it counted.
-</ORG_ROLE>"""
-
 HAND_OVER_ROLE = """\
 <ORG_ROLE>
 You are your team's {writer} in hand-over mode: a side conversation started for
@@ -282,19 +232,23 @@ run commands that change the repository. Only `read_team_context` and
 `hand_over` work here, and what is named below.
 </ORG_ROLE>"""
 
-# The role texts, by whom a document's `rules` say something to.
-ROLE_TEXTS: dict[str, str] = {
-    "manager": MANAGER_ROLE,
-    "lead_reviewer": DIVISION_LEAD_IC_ROLE,
-    "lead_manager": DIVISION_LEAD_MANAGER_ROLE,
-    "hand_over": HAND_OVER_ROLE,
-}
+# Whom a document's `rules` say something to in a hand-over conversation.
+HAND_OVER = "hand_over"
 
 
-def role_block(whom: str, names: Names, rules: Sequence[Mapping[str, str]] = ()) -> str:
-    """One of the role texts, in the words of a team, with what the
-    documents the team keeps say to that role."""
-    text = ROLE_TEXTS[whom].strip().format_map(names.words())
+def role_block(
+    whom: str, text: str, names: Names, rules: Sequence[Mapping[str, str]] = ()
+) -> str:
+    """What a member is told of one part it has, in the words of its team,
+    with what the documents the team keeps say to whoever has that part.
+
+    Args:
+        whom: What the rules of a document call whoever has the part: the
+            name of a responsibility, or `hand_over`.
+        text: What the part's holder is told; it ends with the line that
+            closes it.
+    """
+    text = text.strip().format_map(names.words())
     said = _rules_for(rules, whom, names.words())
     if not said:
         return text
@@ -729,7 +683,7 @@ def role_text(
     works: bool,
     tools: Sequence[str] = (),
     title: str = "",
-    lead: bool = False,
+    parts: Sequence[tuple[str, str]] = (),
     hand_over: bool = False,
     own: str = "",
     rules: Sequence[Mapping[str, str]] = (),
@@ -739,29 +693,24 @@ def role_text(
     its team's context. It is no part of the agent's system prompt, so an
     agent carries nothing of the org but what its conversation was told.
 
-    Its part is told by what it may do, not by what it is called.
+    Its part is told by what it is responsible for, not by what it is
+    called.
 
     Args:
         names: What the members of its team are called.
         works: Whether it is the member that works in its team's folder.
         tools: The director's tools it has where it is.
         title: What it is called itself.
-        lead: Whether its team only reviews the work of a session.
+        parts: What each of its responsibilities tells it where it is,
+            with the name the rules of a document speak to its holder
+            under (``Member.said``).
         hand_over: Whether it is a hand-over conversation.
         own: What its type says of its part, in the type's own words.
         rules: What each document its team keeps says of itself.
     """
-    texts = []
-    if hand_over:
-        texts.append("hand_over")
-    elif lead and "review_team" in tools:
-        texts.append("lead_reviewer")
-    elif lead and "settle_teams" in tools:
-        texts.append("lead_manager")
-    elif not lead and "approve_teams" in tools:
-        texts.append("manager")
+    texts = [(HAND_OVER, HAND_OVER_ROLE)] if hand_over else list(parts)
     said = [org_protocol(names, rules)]
-    said += [role_block(whom, names, rules) for whom in texts]
+    said += [role_block(whom, text, names, rules) for whom, text in texts]
     if not works and not hand_over and not texts:
         said.append(
             f"You are the {title} of your team. You write no files. What you "

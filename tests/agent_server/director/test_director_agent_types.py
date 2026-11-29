@@ -18,8 +18,9 @@ from openhands.agent_server.director.models import (
     OrgSettings,
     SplitChild,
 )
+from openhands.agent_server.director.org import org_types_folders
 from openhands.agent_server.director.org_config import InvalidOrgConfig
-from openhands.agent_server.director.orgs import SHIPPED_DOCUMENTS, SHIPPED_TYPES
+from openhands.agent_server.director.orgs import SHIPPED_DOCUMENTS
 from openhands.agent_server.director.service import DirectorService
 from openhands.agent_server.director.service.team_type_service import (
     DIRECTOR_TOOL_NAMES,
@@ -35,6 +36,7 @@ from openhands.sdk.errors import Invalid, Unprocessable
 from tests.agent_server.director.conftest import (
     APPROVE,
     CODE_REVIEW,
+    RESPONSIBILITIES,
     FakeLauncher,
     an_org,
     commit,
@@ -69,7 +71,9 @@ def briefing(launcher: FakeLauncher, title: str) -> str:
 
 
 def test_the_shipped_default_type_says_something_to_both_roles():
-    types = load_types(SHIPPED_TYPES, DIRECTOR_TOOL_NAMES, DOCUMENTS)
+    types = load_types(
+        org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES
+    )
 
     kind = types["software-engineer"]
     assert kind.text_for("ic").startswith('<TEAM_TYPE name="software-engineer">')
@@ -95,8 +99,10 @@ def test_a_type_that_says_what_no_type_may_is_refused(tmp_path: Path, body: str)
     path.write_text(body)
 
     with pytest.raises(InvalidAgentType):
-        read_type(path, DIRECTOR_TOOL_NAMES, DOCUMENTS)
-    assert load_types([tmp_path], DIRECTOR_TOOL_NAMES, DOCUMENTS) == {}
+        read_type(path, DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES)
+    assert (
+        load_types([tmp_path], DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES) == {}
+    )
 
 
 async def test_a_team_is_told_what_its_own_type_says_and_not_its_parents(
