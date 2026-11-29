@@ -73,3 +73,36 @@ class OrgBase(ABC):
         ``document`` that ``owner`` keeps. It is asked only of a document
         whose own protocol would have ``reader`` read it."""
         return True
+
+
+# The kinds an org's settings may name, by what each is called: the shipped
+# ones, and whatever whoever runs the server added.
+_KINDS: dict[str, type[OrgBase]] = {}
+
+
+def register_org(kind: type[OrgBase]) -> None:
+    """Add a kind of organisation to the ones an org's settings may name
+    (`org_kind`). One registered again under the same name takes the place
+    of the one before. The types of team in its ``types_folder`` are read
+    with those of every other kind.
+
+    Raises:
+        ValueError: The kind has no name.
+    """
+    if not kind.name:
+        raise ValueError(f"The kind of org {kind.__name__} has no name")
+    _KINDS[kind.name] = kind
+
+
+def org_kinds() -> dict[str, type[OrgBase]]:
+    """The kinds of organisation there are, by name, in the order they
+    were added."""
+    return dict(_KINDS)
+
+
+def org_types_folders() -> tuple[Path, ...]:
+    """The folders of the types of team the kinds ship: a team of any org
+    may be of any of them."""
+    return tuple(
+        kind.types_folder for kind in _KINDS.values() if kind.types_folder is not None
+    )

@@ -8,9 +8,8 @@ import pytest
 from openhands.agent_server.director.documents.store import DocumentRef, TeamRef
 from openhands.agent_server.director.documents.tree import TeamTree
 from openhands.agent_server.director.models import DirectorSettingsUpdate
-from openhands.agent_server.director.org import OrgBase, TeamMember
+from openhands.agent_server.director.org import OrgBase, TeamMember, register_org
 from openhands.agent_server.director.org_store import team_ref
-from openhands.agent_server.director.orgs import ORG_KINDS
 from openhands.agent_server.director.orgs.top_down import TopDownOrg
 from openhands.agent_server.director.service import DirectorService
 from openhands.agent_server.director.tools.remote import call_tool
@@ -158,7 +157,7 @@ async def test_the_kind_of_an_org_may_refuse_a_message(
     service = await started(repo, launcher)
     await split_root(service)
     root, api = node(service, "root"), node(service, API)
-    monkeypatch.setitem(ORG_KINDS, "silent", _Silent)
+    register_org(_Silent)
     service.org_settings.update_settings(DirectorSettingsUpdate(org_kind="silent"))
 
     service.team_messaging.send_msg(root.id, "manager", root.id, "ic", "Go on.")

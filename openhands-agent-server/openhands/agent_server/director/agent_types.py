@@ -22,6 +22,7 @@ shipped one.
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import reduce
 from pathlib import Path
 
 import yaml
@@ -36,7 +37,10 @@ from pydantic import (
 )
 
 from openhands.agent_server.director.documents.declared import Document
-from openhands.agent_server.director.responsibilities.schema import Responsibility
+from openhands.agent_server.director.responsibilities.schema import (
+    Permissions,
+    Responsibility,
+)
 from openhands.sdk.logger import get_logger
 
 
@@ -48,11 +52,17 @@ DEFAULT_TYPE = "software-engineer"
 TYPES_FOLDER = "types"
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 
-# Tools the director finds one agent of a team by: a type gives each to
-# exactly one member. The last is found among the tools members have where
-# a team only reviews the work of a session.
-_HELD_BY_ONE = ("submit_review", "review_team", "propose_teams", "approve_teams")
-_LEAD_HELD_BY_ONE = ("settle_teams",)
+# Tools the director finds one agent of a team by: no type gives one to
+# two members. `submit_review` is held by one member of every type, for a
+# team always hands its work on. The others are for a team that has
+# sub-teams: a type whose teams may have some (one member has
+# `propose_teams`) gives each to one member, and a type whose teams never
+# have any may leave them out. The last two are found among the tools
+# members have where a team only reviews the work of a session.
+_SPLITS = "propose_teams"
+_HELD_BY_ONE = ("submit_review",)
+_HELD_BY_ONE_WITH_SUB_TEAMS = ("review_team", "propose_teams", "approve_teams")
+_LEAD_HELD_BY_ONE_WITH_SUB_TEAMS = ("review_team", "settle_teams")
 
 
 class InvalidAgentType(ValueError):
@@ -78,6 +88,9 @@ class Names:
         manager: The member that settles what the team's sub-teams are.
         writers: More than one writer; '' is the name with an s.
         managers: More than one manager; '' is the name with an s.
+        splits: Whether a team of the type may have sub-teams. One that
+            may not has nobody that reviews or manages, and those two are
+            then named as the writer is.
         members: Every member with what it does, as in "an IC, who does
             the work".
         above_writer: The writer of the team above; '' where that team is
@@ -90,6 +103,7 @@ class Names:
     manager: str
     writers: str = ""
     managers: str = ""
+    splits: bool = True
     members: tuple[str, ...] = ()
     above_writer: str = ""
     above_reviewer: str = ""
@@ -247,9 +261,19 @@ class Member(BaseModel):
         return self._held
 
     @property
+    def permissions(self) -> Permissions:
+        """What it is permitted: whatever one of its responsibilities
+        permits."""
+        return reduce(
+            Permissions.__or__,
+            (found.permissions for found in self._held),
+            Permissions(),
+        )
+
+    @property
     def writes(self) -> bool:
         """Whether it works in the team's folder."""
-        return any(found.permissions.writes_in_folder for found in self._held)
+        return self.permissions.writes_in_folder
 
     def offered(self, *, lead: bool = False) -> tuple[str, ...]:
         """The director's tools it has: those its responsibilities bring,
@@ -375,24 +399,49 @@ class TeamTemplate(BaseModel):
                 "responsibility that permits `writes_in_folder`); this type "
                 f"has {len(writers)}"
             )
-        for tools, lead in ((_HELD_BY_ONE, False), (_LEAD_HELD_BY_ONE, True)):
+        splits = self.splits
+        for tools, lead, needed in (
+            (_HELD_BY_ONE, False, True),
+            (_HELD_BY_ONE_WITH_SUB_TEAMS, False, splits),
+            (_LEAD_HELD_BY_ONE_WITH_SUB_TEAMS, True, splits),
+        ):
             for tool in tools:
                 holders = [
                     name
                     for name, member in agents.items()
                     if tool in member.offered(lead=lead)
                 ]
-                if len(holders) != 1:
+                if len(holders) > 1 or (needed and not holders):
                     raise ValueError(
-                        f"`{tool}` is held by one member of a type; this "
-                        f"type gives it to {len(holders)}"
+                        f"`{tool}` is held by one member of a type"
+                        + ("" if needed else " at most")
+                        + (" (where it only reviews a session)" if lead else "")
+                        + f"; this type gives it to {len(holders)}"
                     )
         return self
+
+    @property
+    def splits(self) -> bool:
+        """Whether a team of this type may have sub-teams: one member may
+        propose them."""
+        return self.member_with(_SPLITS) is not None
+
+    @property
+    def reviews_sessions(self) -> bool:
+        """Whether the work of a session can be reviewed at a team of this
+        type: one member reviews where the team only does that."""
+        return self.member_with("review_team", lead=True) is not None
 
     @property
     def writer(self) -> str:
         """The member that works in the team's folder."""
         return next(name for name, member in self.agents.items() if member.writes)
+
+    def permits(self, member: str) -> Permissions:
+        """What ``member`` is permitted beside its tools; nothing, for one
+        the type does not name."""
+        found = self.agents.get(member)
+        return found.permissions if found else Permissions()
 
     def member_with(self, tool: str, *, lead: bool = False) -> str | None:
         """The first member that has ``tool``.
@@ -442,11 +491,10 @@ class TeamTemplate(BaseModel):
             or self.member_with("review_team", lead=True)
             or writer
         )
-        manager = (
-            self.member_with("approve_teams")
-            or self.member_with("settle_teams", lead=True)
-            or writer
+        decides = self.member_with("approve_teams") or self.member_with(
+            "settle_teams", lead=True
         )
+        manager = decides or writer
 
         def does(name: str) -> str:
             did = [
@@ -457,7 +505,7 @@ class TeamTemplate(BaseModel):
                         name == reviewer and name != writer,
                         "reviews what sub-teams submit",
                     ),
-                    (name == manager, "decides which sub-teams exist"),
+                    (name == decides, "decides which sub-teams exist"),
                 )
                 if held
             ]
@@ -470,6 +518,7 @@ class TeamTemplate(BaseModel):
             manager=self.title_of(manager),
             writers=self.agents[writer].plural,
             managers=self.agents[manager].plural,
+            splits=self.splits,
             members=tuple(does(name) for name in self.agents),
         )
 

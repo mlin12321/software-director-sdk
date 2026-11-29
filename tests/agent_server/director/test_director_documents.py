@@ -37,10 +37,9 @@ from openhands.agent_server.director.documents.writer import (
     EditorWriter,
 )
 from openhands.agent_server.director.environment.git.git_store import GitStore
-from openhands.agent_server.director.org import OrgBase
+from openhands.agent_server.director.org import OrgBase, org_types_folders
 from openhands.agent_server.director.orgs import (
     SHIPPED_DOCUMENTS,
-    SHIPPED_TYPES,
     ResearchOrg,
     SoftwareOrg,
 )
@@ -148,7 +147,7 @@ def test_the_shipped_documents_are_the_ones_the_shipped_types_keep():
     assert set(documents) == {"spec", "contracts", "report"}
     assert documents["spec"].written_with == "write_spec"
     assert documents["contracts"].written_with == "write_contracts"
-    for folder in SHIPPED_TYPES:
+    for folder in org_types_folders():
         for path in folder.glob("*.yaml"):
             kind = read_type(path, DIRECTOR_TOOL_NAMES, documents, RESPONSIBILITIES)
             assert set(kind.documents) == set(documents)
