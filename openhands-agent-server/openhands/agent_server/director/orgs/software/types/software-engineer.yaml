@@ -61,9 +61,12 @@ actions:
         Split only by concern. Do not split work that shares files, needs
         constant agreement, or is smaller than the cost of briefing and
         reviewing a team. Work in parallel is a result of a good split, not a
-        reason for one. Before you split, build yourself what the parts have
-        in common, and one way to check the whole, and name them in the
-        contracts: they stay yours, so each exists once.
+        reason for one. Before you split, build yourself a small whole that
+        works: it runs from end to end, and holds what the parts have in
+        common and one way to check the whole. Split what is left to do on
+        top of it, and name the common parts in the contracts: they stay
+        yours, so each exists once, and each sub-team starts from code that
+        runs, not from a description.
     msg_team: >-
         Give a team one task at a time, sized so that you can review it, and
         say what matters most in it and what is enough. Choose each next task
