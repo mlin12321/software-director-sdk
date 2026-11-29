@@ -11,7 +11,8 @@ from openhands.agent_server.director.agent_types import (
     read_type,
 )
 from openhands.agent_server.director.documents.declared import load_documents
-from openhands.agent_server.director.orgs import SHIPPED_DOCUMENTS, SHIPPED_TYPES
+from openhands.agent_server.director.org import org_types_folders
+from openhands.agent_server.director.orgs import SHIPPED_DOCUMENTS
 from openhands.agent_server.director.service.team_type_service import (
     DIRECTOR_TOOL_NAMES,
 )
@@ -34,7 +35,9 @@ def lab(tmp_path: Path, text: str = LAB) -> TeamTemplate:
 
 
 def test_the_shipped_types_have_an_ic_that_works_and_a_manager():
-    types = load_types(SHIPPED_TYPES, DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES)
+    types = load_types(
+        org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES
+    )
 
     assert set(types) >= {"software-engineer", "researcher", "research-engineer"}
     for kind in types.values():
