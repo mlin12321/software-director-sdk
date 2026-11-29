@@ -1487,7 +1487,7 @@ class DocumentChoice(BaseModel):
 
 
 class TeamChoice(BaseModel):
-    """What a Manager decides about a team that waits for it."""
+    """What is decided about a team that waits to be settled."""
 
     team: str = Field(description="The id of the waiting team.")
     use: Literal["org", "session"] = Field(

@@ -364,3 +364,14 @@ def test_the_director_changes_no_more_of_openhands():
 
     assert changed.returncode == 0, changed.stderr
     assert set(changed.stdout.split()) <= CHANGED_IN_OPENHANDS
+
+
+def test_what_a_tool_tells_of_itself_names_no_member():
+    # A tool goes to whoever's responsibilities bring it, called whatever
+    # its type calls it: what agents are told of a tool names nobody.
+    from openhands.agent_server.director.tools.definition import DIRECTOR_TOOLS
+
+    named = re.compile(r"\b(ICs?|Managers?)\b")
+    for name, tool in DIRECTOR_TOOLS.items():
+        told = f"{tool.spec.summary}\n{tool.action().to_mcp_schema()}"
+        assert not named.search(told), name
