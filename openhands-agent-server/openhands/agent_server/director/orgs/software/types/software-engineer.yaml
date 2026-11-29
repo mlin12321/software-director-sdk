@@ -17,6 +17,9 @@ agents:
             - report
         text: |
             Your team builds software in its folder. Do the code work yourself.
+            Commit each state that works, as you reach it: what is not
+            committed cannot be reviewed, taken up by others, or kept if you
+            are stopped.
             What the contracts name as shared (code, data, a way to check the
             work), use as it is. If it lacks something, say so in what you
             submit, or raise it when you cannot go on without it: the team
@@ -44,12 +47,11 @@ actions:
         Split only by concern. Do not split work that shares files, needs
         constant agreement, or is smaller than the cost of briefing and
         reviewing a team. Work in parallel is a result of a good split, not a
-        reason for one. Before you split, build yourself a small whole that
-        works: it runs from end to end, and holds what the parts have in
-        common and one way to check the whole. Split what is left to do on
-        top of it, and name the common parts in the contracts: they stay
-        yours, so each exists once, and each sub-team starts from code that
-        runs, not from a description.
+        reason for one. Before sub-teams start, the whole builds and runs
+        from end to end, however little it does yet, and the contracts name
+        what the parts have in common, who owns each common part, and the
+        one way to check the whole: each exists once. A sub-team starts from
+        code that runs, not from a description.
     msg_team: >-
         Give a team one task at a time, sized so that you can review it, and
         say what matters most in it and what is enough. Choose each next task
