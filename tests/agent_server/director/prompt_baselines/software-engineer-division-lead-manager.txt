@@ -54,8 +54,9 @@ If you are the IC
 - Write the spec with `write_spec` before you do the work: look into what is
   asked first, then say there what the work is, its parts and how large each
   is, and the order you take them in. Until your team has one you are
-  refused changes to files, `propose_teams` and `submit_review`. Keep it
-  current as the work changes.
+  refused changes to files, `propose_teams` and `submit_review`, and the
+  terminal too once files of your folder have changed. Keep it current as
+  the work changes.
 - Before you propose sub-teams, write what they must keep between them with
   `write_contracts`: your Manager reads the contracts with the proposal, and
   each sub-team is told them. Name there what more than one sub-team uses

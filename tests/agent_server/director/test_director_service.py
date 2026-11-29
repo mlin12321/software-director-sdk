@@ -771,9 +771,18 @@ async def test_an_ic_changes_no_file_before_its_teams_spec_is_written(
     assert asked("file_editor", look) is None
     assert asked("terminal", TerminalAction(command="ls")) is None
 
+    # What a command does cannot be told beforehand: once one has changed
+    # files of the folder, the terminal is closed until the spec is there.
+    (Path(root.worktree_path) / "made_in_the_shell.py").write_text("x = 1\n")
+    closed = asked("terminal", TerminalAction(command="ls")) or ""
+    assert "no spec yet" in closed and "made_in_the_shell.py" in closed
+    assert "the terminal is closed to you until it is written" in closed
+    assert asked("file_editor", look) is None
+
     session_spec(service, root)
 
     assert asked("file_editor", write) is None
+    assert asked("terminal", TerminalAction(command="ls")) is None
 
 
 async def test_an_ic_is_refused_what_it_handed_to_a_sub_team_and_a_manager_all(

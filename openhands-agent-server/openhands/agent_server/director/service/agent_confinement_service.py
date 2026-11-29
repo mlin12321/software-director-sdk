@@ -60,6 +60,10 @@ _SUB_AGENT_TOOLS = (
     "workflow_tool_set",
     "workflow",
 )
+# The tool an agent changes files with that names none of them.
+_SHELL_TOOL = "terminal"
+# How many changed files a refusal names.
+_NAMED_CHANGES = 3
 # In the repository's git directory: the merges reviewers finish.
 _MERGING_DIR = "director-merging"
 # Set by the server's entry point to the address it is bound to.
@@ -326,25 +330,60 @@ class AgentConfinementService:
         reach the director's tools. Safe from any thread."""
         return self._confinement().with_tools_again(str(conversation_id), agent)
 
+    def _before_work(
+        self, place: SessionTeam, role: str, tool_name: str, action: Mapping[str, Any]
+    ) -> str | None:
+        """What a team's writer is told that changes files while a document
+        its team needs before it works is not written.
+
+        A file tool's write is refused outright. The terminal is how a
+        writer looks into what is asked, and a command that reads cannot be
+        told from one that writes: it is refused once files of the team's
+        folder have changed, until the document is there.
+        """
+        if role != self.team_types.team(place).writer or is_division_lead(place):
+            return None
+        writes = bool(written_paths(tool_name, action))
+        if not writes and tool_name != _SHELL_TOOL:
+            return None
+        missing = self.missing_before_work(place)
+        if missing is None or writes:
+            return missing
+        try:
+            changed = self.environment.checkouts.team_changes(place).files
+        except NotFound:
+            return None
+        if not changed:
+            return None
+        named = ", ".join(file.path for file in changed[:_NAMED_CHANGES])
+        more = " and others" if len(changed) > _NAMED_CHANGES else ""
+        return (
+            f"{missing} Files of your folder have changed without one "
+            f"({named}{more}): the terminal is closed to you until it is written."
+        )
+
     def guard_action(self, conversation_id: UUID, event: ActionEvent) -> str | None:
         """Why an agent of the org may not carry out an action, if it may not.
 
         A file tool is refused a write outside the boundary of the agent's
         team, and a team's writer any write while a document its team needs
-        before it works is not written. Called on the agent's own thread,
-        before the action runs.
+        before it works is not written: a file tool's write, and the
+        terminal once files of its folder have changed. Called on the
+        agent's own thread, before the action runs.
         """
         store = self.find_org()
         if store is None or event.action is None:
             return None
         action = event.action.model_dump()
+        found = store.find_by_conversation(str(conversation_id))
         if (
             not named_paths(event.tool_name, action)
             and searched_folder(event.tool_name, action) is None
         ):
             # Nothing a scope is asked about: most actions.
-            return None
-        found = store.find_by_conversation(str(conversation_id))
+            if found is None or event.tool_name != _SHELL_TOOL:
+                return None
+            return self._before_work(*found, event.tool_name, action)
         if found is not None:
             scope = self.scope_of(*found)
         else:
@@ -359,11 +398,9 @@ class AgentConfinementService:
         denied = self.check(scope, event.tool_name, action)
         works = found is not None and found[1] == self.team_types.team(found[0]).writer
         if denied is None:
-            if found is None or not works or is_division_lead(found[0]):
+            if found is None:
                 return None
-            if not written_paths(event.tool_name, action):
-                return None
-            return self.missing_before_work(found[0])
+            return self._before_work(*found, event.tool_name, action)
         if found is not None and works and denied.relative is not None:
             # The refusal stands whether or not it could be kept.
             with suppress(Exception):
