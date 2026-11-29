@@ -1496,9 +1496,6 @@ class TeamChoice(BaseModel):
 # both changed. `document`: the text of a document of one directory.
 # `team`: a sub-team.
 MergeKind = Literal["code", "document", "team"]
-# Who settles it: the IC that reviews the session's work, before its code
-# is merged, or the Manager of its Division Lead place.
-Gate = Literal["ic", "manager"]
 Use = Literal["org", "session", "replacement"]
 
 
@@ -1521,9 +1518,22 @@ class MergeItem(BaseModel):
     def waits_with_teams(self) -> bool:
         """Whether it is a document that becomes the org's only with the
         session's changes to its teams."""
-        return self.kind == "document" and self.gate == "manager"
+        return self.kind == "document" and self.settled_with_teams
 
-    gate: Gate
+    gate: str = Field(
+        description=(
+            "Who settles it: the member of the session's Division Lead "
+            "place, by the name the type of that team gives it."
+        )
+    )
+    settled_with_teams: bool = Field(
+        default=False,
+        description=(
+            "Whether it is settled with the session's changes to its teams, "
+            "by the member that settles those. False: with the review of "
+            "the session's work, before its code is merged."
+        ),
+    )
     title: str = Field(default="", description="What a team is called.")
     session: str = Field(
         default="", description="What the session has: a text, or a team in words."

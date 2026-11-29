@@ -757,6 +757,7 @@ def settle_teams(
     _has(service, caller, "settle_teams", "settle the sub-teams of a session")
     return service.session_merges.settle_teams(
         caller.node.id,
+        caller.role,
         [
             choice.model_copy(
                 update={

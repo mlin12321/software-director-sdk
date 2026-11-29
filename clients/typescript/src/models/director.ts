@@ -521,9 +521,6 @@ export interface DirectorSessionTeam extends DirectorOrgNode {
  */
 export type DirectorMergeKind = 'code' | 'document' | 'team';
 
-/** Who settles it: the IC that reviews the work, or its Manager. */
-export type DirectorMergeGate = 'ic' | 'manager';
-
 /** One thing a session and the org each made something else of. */
 export interface DirectorMergeItem {
   kind: DirectorMergeKind;
@@ -534,7 +531,17 @@ export interface DirectorMergeItem {
   key: string;
   /** Only with `document`: the name of the document. */
   document?: string;
-  gate: DirectorMergeGate;
+  /**
+   * Who settles it: the member of the session's Division Lead place, by
+   * the name the type of that team gives it.
+   */
+  gate: DirectorAgentRole;
+  /**
+   * Whether it is settled with the session's changes to its teams, by the
+   * member that settles those. False: with the review of the session's
+   * work, before its code is merged.
+   */
+  settled_with_teams?: boolean;
   /** What a team is called. */
   title?: string;
   /** What the session has: a text, or a team in words. */

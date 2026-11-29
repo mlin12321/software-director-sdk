@@ -414,6 +414,7 @@ class ReviewService:
             reports=self.team_types.kept_documents(above).reports,
         )
         there = changes.seen if changes else ""
+        reviewer = self.team_types.team(above).reviewer
         compared = json.dumps(
             [changes.tip if changes else "", there, changed, *inherited]
         )
@@ -425,13 +426,13 @@ class ReviewService:
                 for found in changed
             },
             [
-                *(MergeItem(kind="code", key=path, gate="ic") for path in files),
+                *(MergeItem(kind="code", key=path, gate=reviewer) for path in files),
                 *(
                     MergeItem(
                         kind="document",
                         document=found.name,
                         key=found.folder,
-                        gate="ic",
+                        gate=reviewer,
                         session=found.written,
                         org=found.now,
                     )
@@ -442,7 +443,7 @@ class ReviewService:
                         kind="document",
                         document=found.name,
                         key=found.home,
-                        gate="ic",
+                        gate=reviewer,
                         title=found.lost,
                         session=found.written,
                         org=found.now,

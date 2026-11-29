@@ -25,12 +25,15 @@ async def reviews(repo: Path) -> AsyncIterator[Reviews]:
         yield made
 
 
-TEAM = MergeItem(kind="team", key="billing", gate="manager", title="Billing")
+TEAM = MergeItem(
+    kind="team", key="billing", gate="manager", settled_with_teams=True, title="Billing"
+)
 NOTES = MergeItem(
     kind="document",
     key="svc/billing",
     document="contracts",
     gate="manager",
+    settled_with_teams=True,
     session="The session's.",
     org="The org's.",
 )
@@ -44,7 +47,7 @@ async def test_each_submission_comes_after_the_one_before(reviews: Reviews):
 
 async def test_nothing_is_settled_where_nothing_waits(reviews: Reviews):
     with pytest.raises(Conflict):
-        reviews.merges.settle_teams(ROOT, [], "")
+        reviews.merges.settle_teams(ROOT, "manager", [], "")
 
 
 async def test_a_team_that_does_not_wait_cannot_be_settled(reviews: Reviews):

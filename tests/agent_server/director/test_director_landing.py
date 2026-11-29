@@ -697,7 +697,7 @@ async def test_contracts_both_changed_wait_for_the_manager_above(
     assert [
         (item.kind, item.document, item.key)
         for item in merge.items
-        if item.gate == "manager"
+        if item.settled_with_teams
     ] == [("document", "contracts", "services/api")]
     # Its Division Lead IC judged the code by the contracts it was written to.
     request = [
