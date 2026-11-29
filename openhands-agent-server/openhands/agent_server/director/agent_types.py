@@ -229,6 +229,15 @@ class Member(BaseModel):
             "the director itself says of that."
         ),
     )
+    sas_profile: str | None = Field(
+        default=None,
+        description=(
+            "The agent profile of the server (a software-agent-sdk profile) "
+            "this member runs on. None: the member that works in the team's "
+            "folder runs on what its team does, and every other member on "
+            "what that member runs on."
+        ),
+    )
     # What its responsibilities are, once the type is read.
     _held: tuple[Responsibility, ...] = PrivateAttr(default=())
 
@@ -463,6 +472,22 @@ class TeamTemplate(BaseModel):
             managers=self.agents[manager].plural,
             members=tuple(does(name) for name in self.agents),
         )
+
+    def profile_of(self, member: str) -> str | None:
+        """The agent profile the type says ``member`` runs on: its own, and
+        for the member that works in the team's folder else the type's."""
+        found = self.agents.get(member)
+        own = found.sas_profile if found else None
+        return own or (self.sas_profile if member == self.writer else None)
+
+    @property
+    def profiles(self) -> tuple[str, ...]:
+        """Every agent profile the type names, for its teams or a member."""
+        named = (
+            self.sas_profile,
+            *(found.sas_profile for found in self.agents.values()),
+        )
+        return tuple(dict.fromkeys(name for name in named if name))
 
     @property
     def titles(self) -> dict[str, str]:

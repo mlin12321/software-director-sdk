@@ -1225,6 +1225,11 @@ export interface DirectorMemberInfo {
   title: string;
   /** What it is responsible for, by the name of each. */
   responsibilities?: string[];
+  /**
+   * The agent profile the type says it runs on; none when it runs on what
+   * its team does.
+   */
+  sas_profile?: string | null;
   /** Whether it works in the team's folder. */
   writes: boolean;
   /** Whether it reviews the work of the teams below. */

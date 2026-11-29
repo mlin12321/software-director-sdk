@@ -185,6 +185,7 @@ class OrgSettingsService:
                             responsibilities=[
                                 held.name for held in kind.agents[member].held
                             ],
+                            sas_profile=kind.agents[member].sas_profile,
                             writes=member == kind.writer,
                             reviews=member == kind.reviewer,
                             oversees=member == kind.manager,

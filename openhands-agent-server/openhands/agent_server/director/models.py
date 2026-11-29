@@ -1003,6 +1003,13 @@ class MemberInfo(BaseModel):
         default_factory=list,
         description="What it is responsible for, by the name of each.",
     )
+    sas_profile: str | None = Field(
+        default=None,
+        description=(
+            "The agent profile the type says it runs on; none when it runs "
+            "on what its team does."
+        ),
+    )
     writes: bool = Field(description="Whether it works in the team's folder.")
     reviews: bool = Field(description="Whether it reviews the work of the teams below.")
     oversees: bool = Field(

@@ -240,16 +240,19 @@ def _checked(
         # A type may name the profile its teams run on. The proposal's own
         # choice holds over it. It need not be among the profiles an IC
         # may choose: whoever runs the server wrote the type.
-        if not child.agent_profile and kind.sas_profile:
-            if not service.org_run.profile_exists(kind.sas_profile):
+        # A member may run on a profile of its own, whatever the team does.
+        for profile in kind.profiles:
+            if not service.org_run.profile_exists(profile):
                 raise Invalid(
                     f"Sub-team {child.title!r} cannot be of the type "
                     f"{kind.name!r}: that type runs on the agent profile "
-                    f"{kind.sas_profile!r}, and this server has none of that "
+                    f"{profile!r}, and this server has none of that "
                     "name. Choose another type, or raise it with "
                     "raise_escalation."
                 )
-            child = child.model_copy(update={"agent_profile": kind.sas_profile})
+        of_type = kind.profile_of(kind.writer)
+        if not child.agent_profile and of_type:
+            child = child.model_copy(update={"agent_profile": of_type})
         children.append(child)
     proposed = proposed._replace(children=children)
     split = normalize_split(store, place, proposed.children, proposed.keep)

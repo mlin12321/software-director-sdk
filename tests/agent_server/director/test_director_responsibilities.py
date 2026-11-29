@@ -61,10 +61,17 @@ ADVISED = (
   critic:
     title: Critic
     responsibilities: [adviser]
+    sas_profile: thinker
   historian:
     responsibilities: [adviser]
 """
 )
+
+
+@pytest.fixture
+def launcher() -> FakeLauncher:
+    # The server has the agent profile the critic runs on.
+    return FakeLauncher(profiles={"thinker": "acp"})
 
 
 @pytest.fixture
@@ -185,3 +192,45 @@ def test_a_responsibility_names_only_tools_the_director_has(tmp_path: Path):
     path.write_text(ADVISER.replace("count_words", "write_spec"))
     with pytest.raises(InvalidResponsibility, match="write_spec"):
         read_responsibility(path, DIRECTOR_TOOL_NAMES)
+
+
+async def test_a_member_runs_on_the_agent_profile_its_type_names_for_it(
+    service: DirectorService, launcher: FakeLauncher
+):
+    bench = member(service, "bench")
+    for name in ("critic", "historian"):
+        call_tool(service, bench, "msg_member", {"member": name, "text": "Look."})
+    await service.work_queue.settled()
+
+    starts = {start.conversation_id: start for start in launcher.derived}
+    critic, historian = (
+        starts[member(service, "critic")],
+        starts[member(service, "historian")],
+    )
+    # Both are started beside the member that works, in its folder.
+    assert critic.parent_id == historian.parent_id == bench
+    assert critic.isolation == historian.isolation == "shared"
+    # One runs on its own profile; the other on what the bench runs on.
+    assert (critic.profile, historian.profile) == ("thinker", None)
+    kinds = {agent.role: agent.kind for agent in node(service, "root").agents}
+    assert (kinds["critic"], kinds["historian"]) == ("acp", "openhands")
+    kind = service.team_types.type_of(node(service, "root"))
+    assert kind.profiles == ("thinker",)
+    assert (kind.profile_of("critic"), kind.profile_of("bench")) == ("thinker", None)
+
+
+async def test_a_member_whose_agent_profile_the_server_lacks_is_not_started(
+    service: DirectorService, launcher: FakeLauncher
+):
+    del launcher.profiles["thinker"]
+    bench = member(service, "bench")
+
+    call_tool(service, bench, "msg_member", {"member": "critic", "text": "Look."})
+    await service.work_queue.settled()
+
+    [critic] = [a for a in node(service, "root").agents if a.role == "critic"]
+    assert critic.status == "lost"
+    assert not any(
+        start.conversation_id == UUID(critic.conversation_id)
+        for start in launcher.derived
+    )
