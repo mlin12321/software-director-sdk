@@ -9,6 +9,8 @@ from uuid import UUID
 import pytest
 from pydantic import BaseModel, Field
 
+from openhands.agent_server.director.models import SplitChild
+from openhands.agent_server.director.prompts import org_protocol
 from openhands.agent_server.director.responsibilities import (
     InvalidResponsibility,
     read_responsibility,
@@ -17,14 +19,29 @@ from openhands.agent_server.director.service import DirectorService
 from openhands.agent_server.director.service.team_type_service import (
     DIRECTOR_TOOL_NAMES,
 )
-from openhands.agent_server.director.tools import ToolSpec, register_director_tool
+from openhands.agent_server.director.tools import (
+    ApproveTeamsTool,
+    ProposeTeamsTool,
+    SubmitReviewTool,
+    ToolSpec,
+    register_director_tool,
+)
+from openhands.agent_server.director.tools.definition import SubmitReviewAction
 from openhands.agent_server.director.tools.remote import call_tool, list_tools
+from openhands.sdk.errors import Unprocessable
 from tests.agent_server.director.conftest import (
+    APPROVE,
     LAB,
     FakeLauncher,
     agent_conversation,
     an_org,
+    commit,
+    ic,
+    manager,
     node,
+    proposing,
+    tasked,
+    use,
     write_lab,
 )
 
@@ -234,3 +251,92 @@ async def test_a_member_whose_agent_profile_the_server_lacks_is_not_started(
         start.conversation_id == UUID(critic.conversation_id)
         for start in launcher.derived
     )
+
+
+# A type whose teams are one member that works alone: nobody reviews or
+# manages there, for such a team never has sub-teams.
+ALONE = """\
+description: Works in the team's folder and hands its work on.
+permissions:
+  writes_in_folder: true
+tools: [read_team_context, raise_escalation, submit_review]
+"""
+SOLO = """\
+description: One scientist that runs an experiment.
+agents:
+  scientist:
+    responsibilities: [alone]
+    text: Run the experiment you are given.
+"""
+
+
+@pytest.fixture
+async def with_solo(
+    repo: Path, launcher: FakeLauncher, tmp_path: Path
+) -> AsyncIterator[DirectorService]:
+    config = tmp_path / "config" / "director.yaml"
+    for folder in ("types", "responsibilities"):
+        (config.parent / folder).mkdir(parents=True)
+    config.write_text("")
+    (config.parent / "types" / "solo.yaml").write_text(SOLO)
+    (config.parent / "responsibilities" / "alone.yaml").write_text(ALONE)
+    service = await an_org(repo, launcher, config)
+    yield service
+    await service.aclose()
+
+
+async def test_a_team_that_never_splits_is_one_member_that_works(
+    with_solo: DirectorService, launcher: FakeLauncher, repo: Path
+):
+    service = with_solo
+    kind = service.team_types.agent_types["solo"]
+    assert list(kind.agents) == ["scientist"] and not kind.splits
+    # It is told nothing of sub-teams, which it never has.
+    told = org_protocol(kind.names)
+    assert "If you are the scientist" in told and "Do your team's work" in told
+    assert "sub-team" not in told and "one agents: a scientist, who does" in told
+
+    await use(
+        service,
+        ic(service),
+        ProposeTeamsTool,
+        proposing(
+            [
+                SplitChild(title="Assay", path="assay", task="Run the assay"),
+                SplitChild(title="Rig", path="rig", task="Build", agent_type="solo"),
+            ]
+        ),
+    )
+    await use(service, manager(service), ApproveTeamsTool, APPROVE)
+    await tasked(service)
+
+    # The team is its one member, with the tools its responsibility brings.
+    rig = node(service, "rig")
+    assert [agent.role for agent in rig.agents] == ["scientist"]
+    scientist = UUID(str(agent_conversation(rig, "scientist")))
+    assert sorted(tool.name for tool in list_tools(service, scientist)) == [
+        "raise_escalation",
+        "read_team_context",
+        "submit_review",
+    ]
+    commit(repo, "rig/frame.md", "A frame.\n")
+    await use(
+        service, str(scientist), SubmitReviewTool, SubmitReviewAction(summary="Done.")
+    )
+    # Its work is reviewed by the team above, as any team's is.
+    assert "Review request" in "\n".join(launcher.messages_to(str(ic(service))))
+    assert node(service, "rig").review is not None
+
+
+async def test_the_top_team_is_of_a_type_that_reviews(
+    repo: Path, launcher: FakeLauncher, tmp_path: Path
+):
+    config = tmp_path / "config" / "director.yaml"
+    for folder in ("types", "responsibilities"):
+        (config.parent / folder).mkdir(parents=True)
+    config.write_text("")
+    (config.parent / "types" / "solo.yaml").write_text(SOLO)
+    (config.parent / "responsibilities" / "alone.yaml").write_text(ALONE)
+
+    with pytest.raises(Unprocessable, match="no member of that type reviews"):
+        await an_org(repo, launcher, config, agent_type="solo")

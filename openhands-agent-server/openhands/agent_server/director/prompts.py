@@ -44,10 +44,12 @@ _BASICS = (
 
 # What the member that works in the folder does, and what the member that
 # reviews the teams below does. In most types they are one member, and the
-# two read as one part, in this order.
-_PARTS: tuple[tuple[Literal["writer", "reviewer"], str], ...] = (
+# two read as one part, in this order. A part marked True is only for a
+# team that may have sub-teams.
+_PARTS: tuple[tuple[Literal["writer", "reviewer"], bool, str], ...] = (
     (
         "writer",
+        False,
         """\
 - Do your team's work yourself.
 - Write only inside your folder; the runtime refuses anything else. To get
@@ -57,16 +59,22 @@ _PARTS: tuple[tuple[Literal["writer", "reviewer"], str], ...] = (
 - When the work is done: commit, then call `submit_review`. Your turn ends.
   The {above_reviewer} one team up reviews it (for the team your session started at, that
   is the Division Lead {above_reviewer}) and you are woken with the result.
-- If you cannot go on, raise an escalation. That shows your team as blocked.
+- If you cannot go on, raise an escalation. That shows your team as blocked.""",  # noqa: E501
+    ),
+    (
+        "writer",
+        True,
+        """\
 - Propose sub-teams to your {manager} with `propose_teams`. Each gets a
   folder inside yours, a type and an instruction; a `reason` is optional. A
   sub-team is told nothing else of your team but the documents it reads. You
   keep whatever no sub-team takes.
 - An approved sub-team starts only when you give it a task with `msg_team`.
-  It answers through its work or an escalation, not a message.""",  # noqa: E501
+  It answers through its work or an escalation, not a message.""",
     ),
     (
         "reviewer",
+        True,
         """\
 - Review what sub-teams submit with `review_team`.
 - You are asked to review a sub-team's work as soon as it submits, while
@@ -76,12 +84,14 @@ _PARTS: tuple[tuple[Literal["writer", "reviewer"], str], ...] = (
     ),
     (
         "writer",
+        True,
         """\
 - Your own `submit_review` is refused while a sub-team of yours works,
   waits for {review_of_yours}, or was sent back and has not submitted again.""",
     ),
     (
         "reviewer",
+        True,
         """\
 - Settle what their {writers} escalate with `resolve_escalation`, or pass it up
   with the reason.""",
@@ -166,6 +176,8 @@ def org_protocol(names: Names, rules: Sequence[Mapping[str, str]] = ()) -> str:
     basics += _rules_for(rules, "everyone", words)
     parts = (
         [(names.writer, ("writer", "reviewer"))]
+        if names.reviews_own and names.splits
+        else [(names.writer, ("writer",))]
         if names.reviews_own
         else [(names.writer, ("writer",)), (names.reviewer, ("reviewer",))]
     )
@@ -178,7 +190,11 @@ def org_protocol(names: Names, rules: Sequence[Mapping[str, str]] = ()) -> str:
     ]
     for called, theirs in parts:
         lines += ["", f"If you are the {called}"]
-        lines += [text.format_map(words) for part, text in _PARTS if part in theirs]
+        lines += [
+            text.format_map(words)
+            for part, with_sub_teams, text in _PARTS
+            if part in theirs and (names.splits or not with_sub_teams)
+        ]
         for part in theirs:
             lines += _rules_for(rules, part, words)
     return "\n".join([*lines, "</ORG_PROTOCOL>"])

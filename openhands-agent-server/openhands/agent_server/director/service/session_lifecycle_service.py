@@ -826,6 +826,12 @@ class SessionLifecycleService:
                 f"The director finds no agent type named {root_type!r} for the "
                 "org's top team"
             )
+        if not self.team_types.agent_types[root_type].reviews_sessions:
+            raise Unprocessable(
+                f"The org's top team cannot be of the type {root_type!r}: the "
+                "work of a session is reviewed at the top team, and no member "
+                "of that type reviews"
+            )
         if allowed and root_type not in allowed:
             raise Unprocessable(
                 f"The org's top team cannot be of the type {root_type!r}. "
