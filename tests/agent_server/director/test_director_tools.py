@@ -955,14 +955,14 @@ async def test_a_prune_is_refused_and_the_team_stays(
     assert launcher.deleted == []
 
 
-async def test_a_sub_team_is_told_the_contracts_and_not_the_spec_of_the_team_above(
+async def test_a_sub_team_is_told_the_contracts_and_the_spec_of_the_team_above(
     service: DirectorService, launcher: FakeLauncher
 ):
     await use(
         service,
         ic(service),
         WriteSpecTool,
-        WriteSpecAction(file_text="# Checkout\n\nInternal notes of the root team."),
+        WriteSpecAction(file_text="# Checkout\n\nThe API matters most."),
     )
     await split_root(service)
     api_ic = ic(service, "services.api")
@@ -987,13 +987,17 @@ async def test_a_sub_team_is_told_the_contracts_and_not_the_spec_of_the_team_abo
     )
 
     assert "POST /checkout returns {order_id}" in briefing
-    assert "Internal notes of the root team." not in briefing
+    # The spec above is shown as where its part stands, not as a promise.
+    assert "The spec of the team above, to see where your part stands" in briefing
+    assert "The API matters most." in briefing
     assert context["spec"] == "# API\n\nUses Flask."
+    assert context["spec_of_the_team_above"] == ["# Checkout\n\nThe API matters most."]
     assert context["contracts_with_the_teams_beside_you"] == [
         "POST /checkout returns {order_id}\n"
     ]
     assert context["contracts_between_your_sub_teams"] == []
-    assert "Internal notes of the root team." not in json.dumps(context)
+    # The team at the top has no team above to read one of.
+    assert root_context["spec_of_the_team_above"] == []
     assert root_context["contracts_between_your_sub_teams"] == [
         "POST /checkout returns {order_id}\n"
     ]

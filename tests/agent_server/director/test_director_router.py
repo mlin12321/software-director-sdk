@@ -189,6 +189,15 @@ def test_returns_what_applies_to_the_nodes_boundary_and_what_its_agents_reported
             {
                 "name": "spec",
                 "description": "How your team works inside its folder.",
+                "path": "",
+                "text": "root spec",
+                "own": False,
+                "left": False,
+                "left_by": None,
+            },
+            {
+                "name": "spec",
+                "description": "How your team works inside its folder.",
                 "path": "svc/a",
                 "text": "a spec",
                 "own": True,

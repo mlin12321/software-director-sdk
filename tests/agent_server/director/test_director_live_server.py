@@ -326,10 +326,13 @@ def test_director_runs_an_org_whose_root_splits_into_sub_teams(
         specs = client.get(
             f"/api/director/org/nodes/services.api@{session_id}/memory"
         ).json()
+        # A sub-team reads what the team above wrote for it: the spec, to
+        # see where its part stands, and the contracts it must keep.
         assert [(found["name"], found["own"]) for found in specs["documents"]] == [
-            ("contracts", False)
+            ("spec", False),
+            ("contracts", False),
         ]
-        assert "POST /checkout" in specs["documents"][0]["text"]
+        assert "POST /checkout" in specs["documents"][1]["text"]
         # Everything the org keeps is in hidden refs, not in the working tree.
         assert run_git_command(["git", "status", "--porcelain"], repo) == ""
 

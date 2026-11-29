@@ -60,8 +60,8 @@ _PARTS: tuple[tuple[Literal["writer", "reviewer"], str], ...] = (
 - If you cannot go on, raise an escalation. That shows your team as blocked.
 - Propose sub-teams to your {manager} with `propose_teams`. Each gets a
   folder inside yours, a type and an instruction; a `reason` is optional. A
-  sub-team is told nothing else of your team. You keep whatever no sub-team
-  takes.
+  sub-team is told nothing else of your team but the documents it reads. You
+  keep whatever no sub-team takes.
 - An approved sub-team starts only when you give it a task with `msg_team`.
   It answers through its work or an escalation, not a message.""",  # noqa: E501
     ),

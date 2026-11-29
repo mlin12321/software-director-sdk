@@ -1,6 +1,6 @@
 ---
-# How a team works inside its folder. It is the team's own: no other team
-# reads it.
+# How a team works inside its folder. The team writes it, and each of its
+# sub-teams reads it to see where its part stands.
 name: spec
 description: How your team works inside its folder.
 tool: write_spec
@@ -8,12 +8,16 @@ tool_description: >-
     IC only. Write the spec of your folder, how your team works inside it,
     with the commands of your file editor: `create` with the whole of it in
     `file_text`, `str_replace` to change one place, `insert` to add text
-    after a line. It is kept outside the working tree and is your team's
-    own; sub-teams see only the contracts of the split that made them. What
+    after a line. It is kept outside the working tree. Each of your
+    sub-teams reads it, and is told of a change with its next message, so
+    say there what the whole is, its parts and what matters most now. What
     teams promise each other goes in contracts, not here.
 protocol: spec
 rules:
-    everyone: 'Spec: how your team works inside its folder.'
+    everyone: >-
+        Spec: how your team works inside its folder. You also read the spec
+        of the team above: it shows where your part stands in the whole and
+        what matters most, and binds nobody.
     writer: >-
         Write the spec with `write_spec` before you do the work: look into
         what is asked first, then say there what the work is, its parts and

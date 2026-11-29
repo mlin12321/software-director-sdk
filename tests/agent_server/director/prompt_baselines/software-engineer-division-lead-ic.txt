@@ -17,7 +17,9 @@ Basics
 - What you cannot settle, raise with `raise_escalation`. It goes to the same
   role one team up, and from the team your session started at, to the human.
   Settle what you can; pass up the rest with the reason.
-- Spec: how your team works inside its folder.
+- Spec: how your team works inside its folder. You also read the spec of the
+  team above: it shows where your part stands in the whole and what matters
+  most, and binds nobody.
 - Contracts: what teams promise each other, and what they share. Promises go
   only in contracts; do not repeat them in a spec. What the contracts name
   as shared, use; do not make your own.
@@ -36,8 +38,8 @@ If you are the IC
 - If you cannot go on, raise an escalation. That shows your team as blocked.
 - Propose sub-teams to your Manager with `propose_teams`. Each gets a
   folder inside yours, a type and an instruction; a `reason` is optional. A
-  sub-team is told nothing else of your team. You keep whatever no sub-team
-  takes.
+  sub-team is told nothing else of your team but the documents it reads. You
+  keep whatever no sub-team takes.
 - An approved sub-team starts only when you give it a task with `msg_team`.
   It answers through its work or an escalation, not a message.
 - Review what sub-teams submit with `review_team`.
