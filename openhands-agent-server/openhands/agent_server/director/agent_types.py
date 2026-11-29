@@ -1,15 +1,17 @@
 """The kinds of team an org may have: who is in one and what each is told.
 
 A type is a YAML file, a team template. It names the agents of a team of
-that type (its members), the director's tools each has, and which of them
-works in the team's folder; and it says what each is for, which documents
-the team keeps and what each holds, what each of the director's tools
-means to it, and how its work is written up and reviewed.
+that type (its members) and what each is responsible for; and it says what
+each is for, which documents the team keeps and what each holds, what each
+of the director's tools means to it, and how its work is written up and
+reviewed.
 
-A member is whatever the type names it. What it may do is the tools it is
-given: the director finds whom to turn to by tool, so the reviewer of a
-team is the member of the team above that has ``review_team``. Every team
-keeps its folder and lands its work the same way, whatever its type.
+A member is whatever the type names it. What it may do is what its
+responsibilities bring it (``director/responsibilities``): the director's
+tools, and whether it works in the team's folder. The director finds whom
+to turn to by tool, so the reviewer of a team is the member of the team
+above that has ``review_team``. Every team keeps its folder and lands its
+work the same way, whatever its type.
 
 The types shipped with the director are those of the orgs under
 ``director/orgs``; an org adds its own in the ``types`` folder beside its
@@ -27,12 +29,14 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PrivateAttr,
     ValidationError,
     field_validator,
     model_validator,
 )
 
 from openhands.agent_server.director.documents.declared import Document
+from openhands.agent_server.director.responsibilities.schema import Responsibility
 from openhands.sdk.logger import get_logger
 
 
@@ -183,23 +187,28 @@ class Member(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    responsibilities: list[str] = Field(
+        default_factory=list,
+        description=(
+            "What it is responsible for, by the name of each. They bring "
+            "it the director's tools it has and what it is permitted, and "
+            "are all that sets one member apart from another in what it "
+            "may do."
+        ),
+    )
     tools: list[str] = Field(
         default_factory=list,
         description=(
-            "The director's tools it has. They are all that sets one "
-            "member apart from another in what it may do."
+            "The director's tools it has beside those its responsibilities "
+            "bring: the ones its team's documents are written with."
         ),
     )
     lead_tools: list[str] = Field(
         default_factory=list,
         description=(
-            "The tools it has instead where its team only reviews the work "
-            "of a session."
+            "The tools it has, beside those its responsibilities bring, "
+            "where its team only reviews the work of a session."
         ),
-    )
-    writes: bool = Field(
-        default=False,
-        description="Whether it works in the team's folder. One member does.",
     )
     title: str = Field(
         default="",
@@ -220,6 +229,43 @@ class Member(BaseModel):
             "the director itself says of that."
         ),
     )
+    # What its responsibilities are, once the type is read.
+    _held: tuple[Responsibility, ...] = PrivateAttr(default=())
+
+    @property
+    def held(self) -> tuple[Responsibility, ...]:
+        """What it is responsible for."""
+        return self._held
+
+    @property
+    def writes(self) -> bool:
+        """Whether it works in the team's folder."""
+        return any(found.permissions.writes_in_folder for found in self._held)
+
+    def offered(self, *, lead: bool = False) -> tuple[str, ...]:
+        """The director's tools it has: those its responsibilities bring,
+        then its own.
+
+        Args:
+            lead: Where its team only reviews the work of a session.
+        """
+        brought = (tool for found in self._held for tool in found.offered(lead=lead))
+        return tuple(
+            dict.fromkeys((*brought, *(self.lead_tools if lead else self.tools)))
+        )
+
+    def said(self, *, lead: bool = False) -> tuple[tuple[str, str], ...]:
+        """What its responsibilities tell it of its part: each text with
+        the name the rules of a document speak to its holder under.
+
+        Args:
+            lead: Where its team only reviews the work of a session.
+        """
+        return tuple(
+            (whom, text)
+            for whom, text in (found.said(lead=lead) for found in self._held)
+            if text.strip()
+        )
 
 
 class TeamTemplate(BaseModel):
@@ -278,26 +324,54 @@ class TeamTemplate(BaseModel):
         return name
 
     @model_validator(mode="after")
-    def _has_whom_the_director_turns_to(self) -> "TeamTemplate":
-        agents = self.agents
-        for name in agents:
+    def _names_its_members_plainly(self) -> "TeamTemplate":
+        for name in self.agents:
             if not _NAME.fullmatch(name):
                 raise ValueError(
                     "a member's name is lower-case letters, digits and hyphens"
                 )
+        return self
+
+    def given(self, responsibilities: Mapping[str, Responsibility]) -> "TeamTemplate":
+        """This type with what each member is responsible for, out of the
+        ``responsibilities`` that are declared, by name.
+
+        Raises:
+            ValueError: A member names a responsibility there is none of,
+                or the type lacks whom the director turns to.
+        """
+        agents = self.agents
+        for name, member in agents.items():
+            unknown = sorted(set(member.responsibilities) - set(responsibilities))
+            if unknown:
+                raise ValueError(
+                    f"there is no responsibility named {', '.join(unknown)}; "
+                    f"{name} names it"
+                )
+            member._held = tuple(
+                responsibilities[held]
+                for held in dict.fromkeys(member.responsibilities)
+            )
+        for held in {found.name: found for m in agents.values() for found in m.held}:
+            holders = [name for name, m in agents.items() if held in m.responsibilities]
+            if responsibilities[held].held_by == "one" and len(holders) > 1:
+                raise ValueError(
+                    f"`{held}` is held by one member of a type; this type "
+                    f"gives it to {', '.join(holders)}"
+                )
         writers = [name for name, member in agents.items() if member.writes]
         if len(writers) != 1:
             raise ValueError(
-                "one member of a type works in the team's folder (`writes`); "
-                f"this type has {len(writers)}"
+                "one member of a type works in the team's folder (a "
+                "responsibility that permits `writes_in_folder`); this type "
+                f"has {len(writers)}"
             )
-        for tools, held in (
-            (_HELD_BY_ONE, lambda member: member.tools),
-            (_LEAD_HELD_BY_ONE, lambda member: member.lead_tools),
-        ):
+        for tools, lead in ((_HELD_BY_ONE, False), (_LEAD_HELD_BY_ONE, True)):
             for tool in tools:
                 holders = [
-                    name for name, member in agents.items() if tool in held(member)
+                    name
+                    for name, member in agents.items()
+                    if tool in member.offered(lead=lead)
                 ]
                 if len(holders) != 1:
                     raise ValueError(
@@ -319,7 +393,7 @@ class TeamTemplate(BaseModel):
                 the work of a session.
         """
         for name, member in self.agents.items():
-            if tool in (member.lead_tools if lead else member.tools):
+            if tool in member.offered(lead=lead):
                 return name
         return None
 
@@ -327,7 +401,9 @@ class TeamTemplate(BaseModel):
         """Whether ``member`` has ``tool``, in a team or where one only
         reviews the work of a session."""
         found = self.agents.get(member)
-        return found is not None and (tool in found.tools or tool in found.lead_tools)
+        return found is not None and (
+            tool in found.offered() or tool in found.offered(lead=True)
+        )
 
     @property
     def reviewer(self) -> str:
@@ -424,7 +500,10 @@ class TeamTemplate(BaseModel):
 
 
 def read_type(
-    path: Path, tools: Iterable[str], documents: Mapping[str, Document]
+    path: Path,
+    tools: Iterable[str],
+    documents: Mapping[str, Document],
+    responsibilities: Mapping[str, Responsibility],
 ) -> TeamTemplate:
     """The type a file defines.
 
@@ -432,11 +511,13 @@ def read_type(
         tools: The names of the director's own tools.
         documents: The documents a team may keep, by name. Each brings
             the tool it is written with.
+        responsibilities: What a member may be responsible for, by name.
 
     Raises:
         InvalidAgentType: The file is not a type, names a tool the
-            director does not have or a document there is none of, or is
-            not named as its type is.
+            director does not have, a document or a responsibility there
+            is none of, lacks whom the director turns to, or is not named
+            as its type is.
     """
     known = {*tools, *(found.written_with for found in documents.values())}
     try:
@@ -447,8 +528,8 @@ def read_type(
         raise InvalidAgentType(f"{path}: a type is a mapping")
     loaded.setdefault("name", path.stem)
     try:
-        found = TeamTemplate.model_validate(loaded)
-    except ValidationError as error:
+        found = TeamTemplate.model_validate(loaded).given(responsibilities)
+    except (ValidationError, ValueError) as error:
         raise InvalidAgentType(f"{path}: {error}") from error
     if found.name != path.stem:
         raise InvalidAgentType(
@@ -483,6 +564,7 @@ def load_types(
     folders: Iterable[Path],
     tools: Iterable[str],
     documents: Mapping[str, Document],
+    responsibilities: Mapping[str, Responsibility],
 ) -> dict[str, TeamTemplate]:
     """The types of the YAML files in ``folders``, by name; a later folder's
     type takes the place of an earlier one of the same name.
@@ -497,7 +579,7 @@ def load_types(
             continue
         for path in sorted([*folder.glob("*.yaml"), *folder.glob("*.yml")]):
             try:
-                found[path.stem] = read_type(path, known, documents)
+                found[path.stem] = read_type(path, known, documents, responsibilities)
             except InvalidAgentType:
                 logger.exception("Ignoring the agent type in %s", path)
     return found

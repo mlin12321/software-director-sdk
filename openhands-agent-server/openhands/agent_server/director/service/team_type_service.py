@@ -17,6 +17,7 @@ from openhands.agent_server.director.agent_types import (
 )
 from openhands.agent_server.director.documents.declared import (
     DOCUMENTS_FOLDER,
+    RULES_SAID_TO,
     load_documents,
 )
 from openhands.agent_server.director.documents.protocol import DocumentProtocolBase
@@ -34,8 +35,18 @@ from openhands.agent_server.director.org_store import (
     is_division_lead,
     team_ref,
 )
-from openhands.agent_server.director.orgs import SHIPPED_DOCUMENTS, SHIPPED_TYPES
+from openhands.agent_server.director.orgs import (
+    SHIPPED_DOCUMENTS,
+    SHIPPED_RESPONSIBILITIES,
+    SHIPPED_TYPES,
+)
 from openhands.agent_server.director.prompts import KeptDocuments, role_text
+from openhands.agent_server.director.responsibilities import (
+    LEAD,
+    RESPONSIBILITIES_FOLDER,
+    Responsibility,
+    load_responsibilities,
+)
 from openhands.agent_server.director.team import Team
 from openhands.sdk.logger import get_logger
 
@@ -97,10 +108,13 @@ class TeamTypeService:
     or None to leave it out."""
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False)
     _agent_types: dict[str, TeamTemplate] | None = field(default=None, init=False)
+    _responsibilities: dict[str, Responsibility] = field(
+        default_factory=dict, init=False
+    )
     _protocols: dict[str, DocumentProtocolBase] = field(
         default_factory=dict, init=False
     )
-    # The files the two were read from, with when each was last changed.
+    # The files they were read from, with when each was last changed.
     _seen: tuple[tuple[str, int], ...] = field(default=(), init=False)
     # The skills that were looked for, by name; '' for one that could not
     # be loaded.
@@ -126,12 +140,14 @@ class TeamTypeService:
     ) -> tuple[dict[str, TeamTemplate], dict[str, DocumentProtocolBase]]:
         folders = [*SHIPPED_TYPES]
         documents = [SHIPPED_DOCUMENTS]
+        responsibilities = [SHIPPED_RESPONSIBILITIES]
         if self.config_file:
             folders.append(self.config_file.parent / TYPES_FOLDER)
             documents.append(self.config_file.parent / DOCUMENTS_FOLDER)
+            responsibilities.append(self.config_file.parent / RESPONSIBILITIES_FOLDER)
         files = sorted(
             path
-            for folder in (*folders, *documents)
+            for folder in (*folders, *documents, *responsibilities)
             if folder.is_dir()
             for path in folder.iterdir()
             if path.suffix in (".yaml", ".yml")
@@ -157,14 +173,39 @@ class TeamTypeService:
                         logger.exception("Ignoring the document %s", document.name)
                         continue
                     tools[tool] = document.name
+                self._responsibilities = load_responsibilities(
+                    responsibilities, DIRECTOR_TOOL_NAMES
+                )
+                said_to = {
+                    *RULES_SAID_TO,
+                    *self._responsibilities,
+                    *(f"{LEAD}{name}" for name in self._responsibilities),
+                }
+                for name, found in protocols.items():
+                    nobody = sorted(set(found.document.rules) - said_to)
+                    if nobody:
+                        logger.warning(
+                            "The document %s has rules for %s, which nobody is",
+                            name,
+                            ", ".join(nobody),
+                        )
                 self._agent_types = load_types(
                     folders,
                     DIRECTOR_TOOL_NAMES,
                     {name: found.document for name, found in protocols.items()},
+                    self._responsibilities,
                 )
                 self._protocols = protocols
                 self._seen = seen
             return self._agent_types, self._protocols
+
+    @property
+    def responsibilities(self) -> dict[str, Responsibility]:
+        """What a member of a team may be responsible for, by name: the
+        ones the director ships and the ones beside ``director.yaml``.
+        Read again with the types."""
+        self._declared()
+        return self._responsibilities
 
     @property
     def tool_names(self) -> tuple[str, ...]:
@@ -224,10 +265,10 @@ class TeamTypeService:
         if found is None:
             return ()
         if is_division_lead(place):
-            return tuple(found.lead_tools)
+            return found.offered(lead=True)
         return tuple(
             name
-            for name in found.tools
+            for name in found.offered()
             if name not in kind.omit_tools or name in _TOOLS_NO_TYPE_REMOVES
         )
 
@@ -290,7 +331,7 @@ class TeamTypeService:
             works=member == team.writer,
             tools=self.tools_for(place, member),
             title=team.title(member),
-            lead=team.is_lead,
+            parts=found.said(lead=team.is_lead) if found else (),
             own=found.protocol if found else "",
             rules=self.document_rules(place),
         )

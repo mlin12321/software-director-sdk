@@ -24,11 +24,15 @@ SHIPPED_TYPES: tuple[Path, ...] = tuple(
 )
 # The documents the shipped types keep, one YAML file for each.
 SHIPPED_DOCUMENTS = Path(__file__).parent / "documents"
+# What a member of a shipped type may be responsible for, one YAML file for
+# each.
+SHIPPED_RESPONSIBILITIES = Path(__file__).parent / "responsibilities"
 
 __all__ = [
     "ORG_KINDS",
     "SHIPPED_DOCUMENTS",
     "SHIPPED_ORGS",
+    "SHIPPED_RESPONSIBILITIES",
     "SHIPPED_TYPES",
     "OpenOrg",
     "ResearchOrg",

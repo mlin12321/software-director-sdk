@@ -992,6 +992,10 @@ class MemberInfo(BaseModel):
 
     name: str = Field(description="What the type names it: an agent's `role`.")
     title: str = Field(description="What it is called in words for a person.")
+    responsibilities: list[str] = Field(
+        default_factory=list,
+        description="What it is responsible for, by the name of each.",
+    )
     writes: bool = Field(description="Whether it works in the team's folder.")
     reviews: bool = Field(description="Whether it reviews the work of the teams below.")
     oversees: bool = Field(

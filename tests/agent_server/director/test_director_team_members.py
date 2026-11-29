@@ -10,10 +10,7 @@ import pytest
 from openhands.agent_server.director.agent_types import Names
 from openhands.agent_server.director.models import SplitChild
 from openhands.agent_server.director.prompts import (
-    DIVISION_LEAD_IC_ROLE,
-    DIVISION_LEAD_MANAGER_ROLE,
     HAND_OVER_ROLE,
-    MANAGER_ROLE,
     STALL_QUESTION,
     WITH_SUB_TEAMS,
     in_words,
@@ -35,7 +32,9 @@ from openhands.agent_server.director.tools.remote import call_tool, list_tools
 from tests.agent_server.director.conftest import (
     APPROVE,
     BENCH,
-    LAB,
+    DIVISION_LEAD_IC_ROLE,
+    DIVISION_LEAD_MANAGER_ROLE,
+    MANAGER_ROLE,
     FakeLauncher,
     accept,
     agent_conversation,
@@ -46,6 +45,7 @@ from tests.agent_server.director.conftest import (
     proposing,
     tasked,
     use,
+    write_lab,
 )
 from tests.agent_server.director.test_director_sessions import opened, own_checkout
 
@@ -67,9 +67,9 @@ async def service(
     repo: Path, launcher: FakeLauncher, tmp_path: Path
 ) -> AsyncIterator[DirectorService]:
     config = tmp_path / "config" / "director.yaml"
-    (config.parent / "types").mkdir(parents=True)
+    config.parent.mkdir(parents=True)
     config.write_text("")
-    (config.parent / "types" / "lab.yaml").write_text(LAB)
+    write_lab(config.parent)
     service = await an_org(repo, launcher, config, agent_type="lab")
     yield service
     await service.aclose()

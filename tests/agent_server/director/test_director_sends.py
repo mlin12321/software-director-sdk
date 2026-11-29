@@ -167,7 +167,7 @@ async def test_the_kind_of_an_org_may_refuse_a_message(
     await service.aclose()
 
 
-SENDS = "            - msg_team\n            - send_document\n"
+SENDS = "            - write_spec\n            - send_document\n"
 
 
 async def test_a_type_gives_the_tool_a_document_is_passed_with(
@@ -182,7 +182,7 @@ async def test_a_type_gives_the_tool_a_document_is_passed_with(
     config.write_text("")
     (config.parent / "types" / "sender.yaml").write_text(
         shipped.replace("name: software-engineer", "name: sender", 1).replace(
-            "            - msg_team\n", SENDS, 1
+            "            - write_spec\n", SENDS, 1
         )
     )
     service = await an_org(repo, launcher, config, agent_type="sender")

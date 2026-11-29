@@ -1209,6 +1209,8 @@ export interface DirectorMemberInfo {
   name: DirectorAgentRole;
   /** What it is called in words for a person. */
   title: string;
+  /** What it is responsible for, by the name of each. */
+  responsibilities?: string[];
   /** Whether it works in the team's folder. */
   writes: boolean;
   /** Whether it reviews the work of the teams below. */

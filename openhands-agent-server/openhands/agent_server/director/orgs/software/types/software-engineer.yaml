@@ -5,26 +5,16 @@ name: software-engineer
 description: Builds and changes software in its folder.
 agents:
     ic:
-        writes: true
         title: IC
+        responsibilities:
+            - writer
+            - reviewer
         tools:
-            - read_team_context
-            - raise_escalation
-            - resolve_escalation
             - report
             - write_spec
             - write_contracts
-            - msg_manager
-            - propose_teams
-            - msg_team
-            - hand_over
-            - stop_team
-            - submit_review
-            - review_team
         lead_tools:
-            - read_team_context
             - report
-            - review_team
         text: |
             Your team builds software in its folder. Do the code work yourself.
             What the contracts name as shared (code, data, a way to check the
@@ -33,19 +23,12 @@ agents:
             above adds it once, for every team.
     manager:
         title: Manager
+        responsibilities:
+            - manager
         tools:
-            - read_team_context
-            - raise_escalation
-            - resolve_escalation
             - report
-            - msg_ic
-            - approve_teams
-            - decline_teams
-            - prune_team
         lead_tools:
-            - read_team_context
             - report
-            - settle_teams
         text: |
             Approve a proposal only if each sub-team is one clear concern.
             Prune only a team that clearly cannot work: stuck, or repeating what

@@ -182,6 +182,9 @@ class OrgSettingsService:
                         MemberInfo(
                             name=member,
                             title=kind.title_of(member),
+                            responsibilities=[
+                                held.name for held in kind.agents[member].held
+                            ],
                             writes=member == kind.writer,
                             reviews=member == kind.reviewer,
                             oversees=member == kind.manager,

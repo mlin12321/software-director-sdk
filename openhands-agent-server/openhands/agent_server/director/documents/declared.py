@@ -8,7 +8,6 @@ shortened is not said here.
 import re
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -21,6 +20,15 @@ logger = get_logger(__name__)
 # The folder of an org's own documents, beside its ``director.yaml``.
 DOCUMENTS_FOLDER = "documents"
 _NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+_WHOM = _NAME
+# Whom a rule is said to that is no responsibility.
+RULES_SAID_TO = (
+    "everyone",
+    "hand_over",
+    "teams_replaced",
+    "sub_teams_changed",
+    "handed_over",
+)
 
 
 class InvalidDocument(ValueError):
@@ -60,39 +68,37 @@ class Document(BaseModel):
             "None: it is a plain text its team rewrites."
         ),
     )
-    rules: dict[
-        Literal[
-            "everyone",
-            "writer",
-            "reviewer",
-            "manager",
-            "lead_reviewer",
-            "lead_manager",
-            "hand_over",
-            "teams_replaced",
-            "sub_teams_changed",
-            "handed_over",
-        ],
-        str,
-    ] = Field(
+    rules: dict[str, str] = Field(
         default_factory=dict,
         description=(
             "What the members of a team that keeps it are told of it with "
-            "how the org works: `everyone` for all of them, `writer` for the "
-            "one that works in the team's folder, `reviewer` for the one "
-            "that reviews the teams below, `manager` for the one that "
-            "decides on its sub-teams, `lead_reviewer` and `lead_manager` "
-            "for the two that take a session's work into the org, and "
-            "`hand_over` for the conversation that passes on what removed "
-            "teams left, `teams_replaced` for the {writer} once sub-teams it "
-            "had were replaced, `sub_teams_changed` for the {writer} once "
-            "sub-teams were set up below it or one was pruned, and "
-            "`handed_over` for the {writer} of a team that is handed what "
-            "the teams before it left. A text may name a member as "
-            "`{writer}`, `{reviewer}` or `{manager}`, and the number of the "
-            "team's agents as `{count}`."
+            "how the org works, by whom it is said to: `everyone` for all "
+            "of them; the name of a responsibility for whoever holds it "
+            "(`writer` for the one that works in the team's folder, "
+            "`reviewer` for the one that reviews the teams below, `manager` "
+            "for the one that decides on its sub-teams), and `lead_` with "
+            "that name for its holder where the team only reviews a "
+            "session's work (`lead_reviewer`, `lead_manager`); `hand_over` "
+            "for the conversation that passes on what removed teams left, "
+            "`teams_replaced` for the {writer} once sub-teams it had were "
+            "replaced, `sub_teams_changed` for the {writer} once sub-teams "
+            "were set up below it or one was pruned, and `handed_over` for "
+            "the {writer} of a team that is handed what the teams before it "
+            "left. A text may name a member as `{writer}`, `{reviewer}` or "
+            "`{manager}`, and the number of the team's agents as `{count}`."
         ),
     )
+
+    @field_validator("rules")
+    @classmethod
+    def _said_to_someone(cls, rules: dict[str, str]) -> dict[str, str]:
+        for whom in rules:
+            if not _WHOM.fullmatch(whom):
+                raise ValueError(
+                    f"{whom!r} is not whom a rule is said to: lower-case "
+                    "letters, digits, hyphens and underscores"
+                )
+        return rules
 
     @field_validator("name")
     @classmethod

@@ -59,12 +59,20 @@ from openhands.agent_server.director.org_store import (
     team_id_of,
     team_ref,
 )
-from openhands.agent_server.director.orgs import SHIPPED_DOCUMENTS, SHIPPED_TYPES
+from openhands.agent_server.director.orgs import (
+    SHIPPED_DOCUMENTS,
+    SHIPPED_RESPONSIBILITIES,
+    SHIPPED_TYPES,
+)
 from openhands.agent_server.director.prompts import (
-    ROLE_TEXTS,
+    HAND_OVER_ROLE,
     in_words,
     org_protocol,
     role_block,
+)
+from openhands.agent_server.director.responsibilities import (
+    Responsibility,
+    load_responsibilities,
 )
 from openhands.agent_server.director.service import (
     DirectorService,
@@ -698,7 +706,21 @@ def launcher() -> FakeLauncher:
 
 
 DOCUMENTS = load_documents([SHIPPED_DOCUMENTS])
-SHIPPED = load_types(SHIPPED_TYPES, DIRECTOR_TOOL_NAMES, DOCUMENTS)
+RESPONSIBILITIES = load_responsibilities(
+    [SHIPPED_RESPONSIBILITIES], DIRECTOR_TOOL_NAMES
+)
+SHIPPED = load_types(SHIPPED_TYPES, DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES)
+# What the shipped responsibilities tell their holders.
+MANAGER_ROLE = RESPONSIBILITIES["manager"].text
+DIVISION_LEAD_IC_ROLE = RESPONSIBILITIES["reviewer"].lead_text
+DIVISION_LEAD_MANAGER_ROLE = RESPONSIBILITIES["manager"].lead_text
+# The role texts, by whom a document's `rules` say something to.
+ROLE_TEXTS = {
+    "manager": MANAGER_ROLE,
+    "lead_reviewer": DIVISION_LEAD_IC_ROLE,
+    "lead_manager": DIVISION_LEAD_MANAGER_ROLE,
+    "hand_over": HAND_OVER_ROLE,
+}
 
 
 def shipped_type(node: OrgNodeInput) -> TeamTemplate:
@@ -708,7 +730,7 @@ def shipped_type(node: OrgNodeInput) -> TeamTemplate:
 
 def shipped_tools(member: str) -> tuple[str, ...]:
     """The tools a member of a team of the default type has."""
-    return tuple(SHIPPED[DEFAULT_TYPE].agents[member].tools)
+    return SHIPPED[DEFAULT_TYPE].agents[member].offered()
 
 
 def members_yaml(ic: str = "", manager: str = "") -> str:
@@ -1406,33 +1428,60 @@ async def service(repo: Path, launcher: FakeLauncher) -> AsyncIterator[DirectorS
 
 
 # A type whose members have names of their own, and whose reviewer is not
-# the one that writes.
+# the one that writes. What its bench is responsible for is the lab's own;
+# its referee and its chair are responsible for what the director ships.
 BENCH = [
     "read_team_context",
     "raise_escalation",
-    "report",
-    "write_spec",
     "submit_review",
     "propose_teams",
     "msg_team",
+    "report",
+    "write_spec",
 ]
-LAB = f"""\
+LAB_RESPONSIBILITIES = {
+    "bench": f"""\
+description: Runs the experiments in the lab's folder.
+permissions:
+  writes_in_folder: true
+tools: [{", ".join(BENCH[:-2])}]
+lead_tools: [read_team_context]
+""",
+}
+LAB = """\
 description: A lab.
 agents:
   bench:
-    writes: true
+    responsibilities: [bench]
     plural: benches
     text: Runs the experiments.
-    tools: [{", ".join(BENCH)}]
-    lead_tools: [read_team_context]
+    tools: [report, write_spec]
   referee:
+    responsibilities: [reviewer]
     text: Checks what the benches below found.
-    tools: [read_team_context, review_team]
-    lead_tools: [read_team_context, review_team]
+    tools: [read_team_context]
   chair:
-    tools: [read_team_context, approve_teams, decline_teams]
-    lead_tools: [read_team_context, settle_teams]
+    responsibilities: [manager]
 """
+
+
+def write_lab(folder: Path, lab: str = LAB) -> None:
+    """Put the lab type, and what its members are responsible for, in the
+    folder of an org's ``director.yaml``."""
+    for kind in ("types", "responsibilities"):
+        (folder / kind).mkdir(parents=True, exist_ok=True)
+    (folder / "types" / "lab.yaml").write_text(lab)
+    for name, text in LAB_RESPONSIBILITIES.items():
+        (folder / "responsibilities" / f"{name}.yaml").write_text(text)
+
+
+def lab_responsibilities(folder: Path) -> dict[str, Responsibility]:
+    """The shipped responsibilities and the lab's own, read from files
+    written into ``folder``."""
+    write_lab(folder)
+    return load_responsibilities(
+        [SHIPPED_RESPONSIBILITIES, folder / "responsibilities"], DIRECTOR_TOOL_NAMES
+    )
 
 
 def shipped(text: str) -> str:
@@ -1443,6 +1492,7 @@ def shipped(text: str) -> str:
         if text is role:
             return role_block(
                 whom,
+                role,
                 names,
                 [
                     DOCUMENTS[name].rules_by_member

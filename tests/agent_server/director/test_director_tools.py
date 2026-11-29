@@ -17,7 +17,6 @@ from openhands.agent_server.director.models import (
 from openhands.agent_server.director.org_store import (
     team_id_of,
 )
-from openhands.agent_server.director.prompts import MANAGER_ROLE
 from openhands.agent_server.director.service import (
     DirectorService,
 )
@@ -51,6 +50,7 @@ from openhands.sdk.errors import NotFound
 from tests.agent_server.director.conftest import (
     APPROVE,
     CENTS,
+    MANAGER_ROLE,
     ORG_PROTOCOL,
     PRUNE_API,
     SPLIT,

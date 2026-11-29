@@ -12,6 +12,7 @@ from openhands.agent_server.director.service.team_type_service import (
     DIRECTOR_TOOL_NAMES,
 )
 from tests.agent_server.director.conftest import (
+    RESPONSIBILITIES,
     FakeLauncher,
     an_org,
     node,
@@ -22,7 +23,7 @@ DOCUMENTS = load_documents([SHIPPED_DOCUMENTS])
 
 
 def test_the_research_types_load_and_say_how_research_is_done_and_reviewed():
-    types = load_types(SHIPPED_TYPES, DIRECTOR_TOOL_NAMES, DOCUMENTS)
+    types = load_types(SHIPPED_TYPES, DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES)
 
     assert {"software-engineer", "researcher", "research-engineer"} <= set(types)
     researcher = types["researcher"]
