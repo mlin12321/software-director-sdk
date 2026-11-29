@@ -6,7 +6,8 @@ import pytest
 
 from openhands.agent_server.director.agent_types import load_types
 from openhands.agent_server.director.documents.declared import load_documents
-from openhands.agent_server.director.orgs import SHIPPED_DOCUMENTS, SHIPPED_TYPES
+from openhands.agent_server.director.org import org_types_folders
+from openhands.agent_server.director.orgs import SHIPPED_DOCUMENTS
 from openhands.agent_server.director.service import DirectorService
 from openhands.agent_server.director.service.team_type_service import (
     DIRECTOR_TOOL_NAMES,
@@ -23,7 +24,9 @@ DOCUMENTS = load_documents([SHIPPED_DOCUMENTS])
 
 
 def test_the_research_types_load_and_say_how_research_is_done_and_reviewed():
-    types = load_types(SHIPPED_TYPES, DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES)
+    types = load_types(
+        org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES
+    )
 
     assert {"software-engineer", "researcher", "research-engineer"} <= set(types)
     researcher = types["researcher"]

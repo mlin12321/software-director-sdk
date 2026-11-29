@@ -18,8 +18,9 @@ from openhands.agent_server.director.models import (
     OrgSettings,
     SplitChild,
 )
+from openhands.agent_server.director.org import org_types_folders
 from openhands.agent_server.director.org_config import InvalidOrgConfig
-from openhands.agent_server.director.orgs import SHIPPED_DOCUMENTS, SHIPPED_TYPES
+from openhands.agent_server.director.orgs import SHIPPED_DOCUMENTS
 from openhands.agent_server.director.service import DirectorService
 from openhands.agent_server.director.service.team_type_service import (
     DIRECTOR_TOOL_NAMES,
@@ -70,7 +71,9 @@ def briefing(launcher: FakeLauncher, title: str) -> str:
 
 
 def test_the_shipped_default_type_says_something_to_both_roles():
-    types = load_types(SHIPPED_TYPES, DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES)
+    types = load_types(
+        org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES
+    )
 
     kind = types["software-engineer"]
     assert kind.text_for("ic").startswith('<TEAM_TYPE name="software-engineer">')

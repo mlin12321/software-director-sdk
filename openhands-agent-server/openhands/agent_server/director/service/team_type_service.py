@@ -30,6 +30,7 @@ from openhands.agent_server.director.documents.store import REPORT, DocumentStor
 from openhands.agent_server.director.documents.team_documents import Reader
 from openhands.agent_server.director.documents.tree import TeamTree
 from openhands.agent_server.director.models import OrgNodeInput, SessionTeam
+from openhands.agent_server.director.org import org_types_folders
 from openhands.agent_server.director.org_store import (
     OrgStore,
     is_division_lead,
@@ -38,7 +39,6 @@ from openhands.agent_server.director.org_store import (
 from openhands.agent_server.director.orgs import (
     SHIPPED_DOCUMENTS,
     SHIPPED_RESPONSIBILITIES,
-    SHIPPED_TYPES,
 )
 from openhands.agent_server.director.prompts import KeptDocuments, role_text
 from openhands.agent_server.director.responsibilities import (
@@ -140,7 +140,7 @@ class TeamTypeService:
     def _declared(
         self,
     ) -> tuple[dict[str, TeamTemplate], dict[str, DocumentProtocolBase]]:
-        folders = [*SHIPPED_TYPES]
+        folders = [*org_types_folders()]
         documents = [SHIPPED_DOCUMENTS]
         responsibilities = [SHIPPED_RESPONSIBILITIES]
         if self.config_file:
