@@ -370,6 +370,29 @@ def propose_teams(
     )
 
 
+def msg_member(service: DirectorService, caller: Caller, member: str, text: str) -> str:
+    """Send a message to another member of the caller's own team, named as
+    its type names it or as it is called."""
+    _has(service, caller, "msg_member", "message a member of its team")
+    node = caller.node
+    team = service.team_types.team(node)
+    text = text.strip()
+    if not text:
+        raise Invalid("A message cannot be empty")
+    asked = member.strip().lower()
+    others = [name for name in team.members if name != caller.role]
+    found = next(
+        (name for name in others if asked in (name, team.title(name).lower())), None
+    )
+    if found is None:
+        raise Invalid(
+            f"{member.strip()!r} is no other member of your team. The others: "
+            f"{', '.join(team.title(name) for name in others) or 'none'}"
+        )
+    service.team_messaging.send_msg(node.id, caller.role, node.id, found, text)
+    return f"Sent to your {team.title(found)}."
+
+
 def msg_ic(service: DirectorService, caller: Caller, text: str, team: str) -> str:
     """Send a message to the caller's own IC, or to the IC of a team
     directly below."""

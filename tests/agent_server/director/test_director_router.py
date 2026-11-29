@@ -20,6 +20,7 @@ from openhands.agent_server.director.models import (
     OrgNodeInput,
     Report,
     TeamEvent,
+    ThreadEnd,
     ThreadMessage,
 )
 from openhands.agent_server.director.org_persistence import save_org
@@ -231,10 +232,16 @@ async def test_returns_the_threads_a_places_agents_take_part_in(running, repo: P
     told = ThreadMessage(
         at="2026-11-02T00:00:00+00:00", sender="manager", text="Status?"
     )
-    service.session_drafts.keep_message(thread_name(top, top, False), asked)
-    service.session_drafts.keep_message(thread_name(top, "below@other", False), told)
+    own = (
+        ThreadEnd(node_id=top, member="ic"),
+        ThreadEnd(node_id=top, member="manager"),
+    )
+    elsewhere = ThreadEnd(node_id="below@other", member="ic")
+    service.session_drafts.keep_message(thread_name(*own), asked)
+    service.session_drafts.keep_message(thread_name(own[1], elsewhere), told)
     service.session_drafts.keep_message(
-        thread_name("above@other", "below@other", False), told
+        thread_name(ThreadEnd(node_id="above@other", member="manager"), elsewhere),
+        told,
     )
 
     response = await client.get(f"/api/director/org/nodes/{top}/messages")
@@ -244,9 +251,8 @@ async def test_returns_the_threads_a_places_agents_take_part_in(running, repo: P
     assert response.status_code == 200
     assert response.json() == [
         {
-            "manager_node_id": top,
-            "ic_node_id": top,
-            "ic_to_ic": False,
+            "ends": [own[0].model_dump(), own[1].model_dump()],
+            "gives_work": False,
             "messages": [asked.model_dump()],
         },
     ]

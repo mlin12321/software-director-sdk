@@ -22,6 +22,7 @@ from openhands.agent_server.director.models import (
     SessionTeam,
     SplitProposal,
     Thread,
+    ThreadEnd,
 )
 from openhands.agent_server.director.org_store import (
     OrgStore,
@@ -47,7 +48,6 @@ from openhands.agent_server.director.service.org_settings_service import (
 from openhands.agent_server.director.service.org_state_service import OrgStateService
 from openhands.agent_server.director.service.session_draft_service import (
     SessionDraftService,
-    thread_name,
 )
 from openhands.agent_server.director.service.team_history_service import (
     TeamHistoryService,
@@ -272,30 +272,38 @@ class TeamContextService:
         )
 
     def threads_of(self, place: SessionTeam) -> list[Thread]:
-        """What the agents of a team have said to Managers and ICs: its own
-        two to each other, its Manager and its IC to the ICs directly
-        below, and the Manager and the IC above to its IC. Threads nobody
-        wrote in are left out."""
-        down = [(place.id, team.id) for team in self.org().below(place.id)]
-        up = [(place.parent_id, place.id)] if place.parent_id is not None else []
-        return [
+        """What the agents of a team have said and were told: its members
+        to each other, its members to those of the teams directly below,
+        and the members of the team above to its own. Its own come first,
+        then those with the teams below, then those with the team above."""
+        store = self.org()
+        below = [team.id for team in store.below(place.id)]
+        near = [place.id, *below, *([place.parent_id] if place.parent_id else [])]
+
+        def other(first: ThreadEnd, second: ThreadEnd) -> str:
+            return second.node_id if first.node_id == place.id else first.node_id
+
+        def writes(end: ThreadEnd) -> bool:
+            found = store.place(end.node_id)
+            return (
+                found is not None and end.member == self.team_types.team(found).writer
+            )
+
+        found = [
             Thread(
-                manager_node_id=writer,
-                ic_node_id=ic,
-                ic_to_ic=ic_to_ic,
+                ends=(first, second),
+                gives_work=first.node_id != second.node_id
+                and writes(first)
+                and writes(second),
                 messages=messages,
             )
-            for ic_to_ic, pairs in (
-                (False, [(place.id, place.id), *down, *up]),
-                (True, [*down, *up]),
-            )
-            for writer, ic in pairs
-            if (
-                messages := self.session_drafts.thread(
-                    thread_name(writer, ic, ic_to_ic)
-                )
-            )
+            for first, second, messages in self.session_drafts.threads_at(place.id)
+            if messages and other(first, second) in near
         ]
+        return sorted(
+            found,
+            key=lambda thread: (thread.gives_work, near.index(other(*thread.ends))),
+        )
 
     def context_of(
         self, place: SessionTeam, role: str, *, in_full: bool = False

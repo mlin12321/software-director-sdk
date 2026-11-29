@@ -48,6 +48,7 @@ from openhands.agent_server.director.responsibilities import (
     load_responsibilities,
 )
 from openhands.agent_server.director.team import Team
+from openhands.agent_server.director.tool_registry import registered_tool_names
 from openhands.sdk.logger import get_logger
 
 
@@ -62,6 +63,7 @@ DIRECTOR_TOOL_NAMES = (
     "raise_escalation",
     "resolve_escalation",
     "msg_manager",
+    "msg_member",
     "propose_teams",
     "msg_team",
     "send_document",
@@ -152,7 +154,12 @@ class TeamTypeService:
             for path in folder.iterdir()
             if path.suffix in (".yaml", ".yml")
         )
-        seen = tuple((str(path), path.stat().st_mtime_ns) for path in files)
+        added = registered_tool_names()
+        seen = (
+            *((str(path), path.stat().st_mtime_ns) for path in files),
+            # A tool added since is one a responsibility may name from now on.
+            *((name, 0) for name in added),
+        )
         with self._lock:
             if self._agent_types is None or seen != self._seen:
                 protocols: dict[str, DocumentProtocolBase] = {}
@@ -174,7 +181,7 @@ class TeamTypeService:
                         continue
                     tools[tool] = document.name
                 self._responsibilities = load_responsibilities(
-                    responsibilities, DIRECTOR_TOOL_NAMES
+                    responsibilities, (*DIRECTOR_TOOL_NAMES, *added)
                 )
                 said_to = {
                     *RULES_SAID_TO,
@@ -191,7 +198,7 @@ class TeamTypeService:
                         )
                 self._agent_types = load_types(
                     folders,
-                    DIRECTOR_TOOL_NAMES,
+                    (*DIRECTOR_TOOL_NAMES, *added),
                     {name: found.document for name, found in protocols.items()},
                     self._responsibilities,
                 )
@@ -214,7 +221,11 @@ class TeamTypeService:
         written_with = (
             protocol.document.written_with for protocol in self.protocols.values()
         )
-        return tuple(dict.fromkeys((*DIRECTOR_TOOL_NAMES, *written_with)))
+        return tuple(
+            dict.fromkeys(
+                (*DIRECTOR_TOOL_NAMES, *registered_tool_names(), *written_with)
+            )
+        )
 
     @property
     def hand_over_tools(self) -> tuple[str, ...]:

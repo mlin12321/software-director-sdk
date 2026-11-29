@@ -20,6 +20,7 @@ from openhands.agent_server.director.models import (
     OrgNode,
     SessionTeam,
     Stopped,
+    ThreadEnd,
     ThreadMessage,
 )
 from openhands.agent_server.director.org import TeamMember
@@ -223,14 +224,11 @@ class TeamMessagingService:
         # written to through, and the one that is given work.
         to_writer = target == self.team_types.team(target_place).writer
         between_ics = to_writer and sender == self.team_types.team(sender_place).writer
-        # A thread is named by its reader's team when an IC reads it, and
-        # by its writer's when an IC writes to a Manager.
-        if to_writer:
-            first, second = sender_place_id, target_place_id
-        else:
-            first, second = target_place_id, sender_place_id
         self.session_drafts.keep_message(
-            thread_name(first, second, between_ics),
+            thread_name(
+                ThreadEnd(node_id=sender_place_id, member=sender),
+                ThreadEnd(node_id=target_place_id, member=target),
+            ),
             ThreadMessage(at=instant(), sender=sender, text=text),
         )
         stopped = self._assign(target_place_id) if between_ics else None

@@ -290,12 +290,12 @@ def test_director_runs_an_org_whose_root_splits_into_sub_teams(
         assert tree["children"] == [] and "agents" not in tree["node"]
         threads = client.get(f"/api/director/org/nodes/{top['id']}/messages").json()
         # The IC gave each team its task in a thread with that team.
-        assert sum(thread["ic_to_ic"] for thread in threads) == 2
-        [thread] = [thread for thread in threads if not thread["ic_to_ic"]]
-        assert (thread["manager_node_id"], thread["ic_node_id"]) == (
-            top["id"],
-            top["id"],
-        )
+        assert sum(thread["gives_work"] for thread in threads) == 2
+        [thread] = [thread for thread in threads if not thread["gives_work"]]
+        assert [(end["node_id"], end["member"]) for end in thread["ends"]] == [
+            (top["id"], "ic"),
+            (top["id"], "manager"),
+        ]
         [proposal] = thread["messages"]
         assert proposal["sender"] == "ic" and "Proposed sub-teams:" in proposal["text"]
         # A team starts with its IC; its Manager came with the proposal.

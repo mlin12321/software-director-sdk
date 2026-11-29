@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, ClassVar, Self
 from openhands.agent_server.director.documents.declared import Document
 from openhands.agent_server.director.documents.protocol import DocumentProtocolBase
 from openhands.agent_server.director.documents.registry import when_declared
+from openhands.agent_server.director.tool_registry import when_tool_is_registered
 from openhands.agent_server.director.tools import catalog
 from openhands.agent_server.director.tools.documents import document_tool
 from openhands.agent_server.director.tools.impl import (
@@ -347,6 +348,7 @@ def tool_named(name: str) -> type[_DirectorTool] | None:
 
 
 SendDocumentTool = tool_of(catalog.SEND_DOCUMENT)
+MsgMemberTool = tool_of(catalog.MSG_MEMBER)
 
 
 def _tool_of_document(document: Document, protocol: type[DocumentProtocolBase]) -> None:
@@ -357,3 +359,5 @@ def _tool_of_document(document: Document, protocol: type[DocumentProtocolBase]) 
 
 # The tools an org's documents bring are made as the org is read.
 when_declared(_tool_of_document)
+# The tools whoever runs the server adds are made as each is registered.
+when_tool_is_registered(tool_of)

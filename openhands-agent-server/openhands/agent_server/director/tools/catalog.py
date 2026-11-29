@@ -42,6 +42,15 @@ class MsgManagerArguments(BaseModel):
     text: str = Field(description="The message, in your own words.")
 
 
+class MsgMemberArguments(BaseModel):
+    """Write to another member of your own team."""
+
+    member: str = Field(
+        description="The member of your team to write to, by what it is called."
+    )
+    text: str = Field(description="The message, in your own words.")
+
+
 class ProposeTeamsArguments(BaseModel):
     """Propose sub-teams to your team's Manager."""
 
@@ -268,6 +277,18 @@ MSG_MANAGER = ToolSpec(
     ),
 )
 
+MSG_MEMBER = ToolSpec(
+    name="msg_member",
+    summary="Write to another member of your own team, in your own words. "
+    "`read_team_context` says who the members of your team are. It "
+    "decides nothing: what a team proposes, submits or settles goes "
+    "through the tool for that.",
+    arguments=MsgMemberArguments,
+    act=lambda service, caller, action: agent_actions.msg_member(
+        service, caller, action.member, action.text
+    ),
+)
+
 PROPOSE_TEAMS = ToolSpec(
     name="propose_teams",
     summary="IC only. Propose sub-teams to your team's Manager. The proposal is "
@@ -485,6 +506,7 @@ DIRECTOR_TOOL_SPECS: dict[str, ToolSpec] = {
     for tool in (
         READ_TEAM_CONTEXT,
         MSG_MANAGER,
+        MSG_MEMBER,
         PROPOSE_TEAMS,
         MSG_IC,
         MSG_TEAM,
