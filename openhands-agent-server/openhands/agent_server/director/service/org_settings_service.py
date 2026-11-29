@@ -21,14 +21,13 @@ from openhands.agent_server.director.models import (
     OrgSettings,
     OrgSettingsState,
 )
-from openhands.agent_server.director.org import OrgBase
+from openhands.agent_server.director.org import OrgBase, org_kinds
 from openhands.agent_server.director.org_config import load_org_config
 from openhands.agent_server.director.org_persistence import (
     own_settings,
     save_own_settings,
 )
 from openhands.agent_server.director.org_store import OrgStore
-from openhands.agent_server.director.orgs import ORG_KINDS
 from openhands.agent_server.director.remembered import RememberedFile
 from openhands.agent_server.director.service.team_type_service import (
     TeamTypeService,
@@ -133,10 +132,11 @@ class OrgSettingsService:
         """The kind of organisation this is, as its settings name it:
         what it allows. One the director does not know is the default."""
         named = self.settings.org_kind
-        kind = ORG_KINDS.get(named)
+        kinds = org_kinds()
+        kind = kinds.get(named)
         if kind is None:
             logger.warning("There is no kind of org named %r", named)
-            kind = ORG_KINDS[DirectorSettings().org_kind]
+            kind = kinds[DirectorSettings().org_kind]
         return kind(self.tree)
 
     def default_type(self) -> str:
@@ -185,6 +185,7 @@ class OrgSettingsService:
                             responsibilities=[
                                 held.name for held in kind.agents[member].held
                             ],
+                            sas_profile=kind.agents[member].sas_profile,
                             writes=member == kind.writer,
                             reviews=member == kind.reviewer,
                             oversees=member == kind.manager,
@@ -262,10 +263,11 @@ class OrgSettingsService:
             Invalid: A kind of org is named that the director does not know.
         """
         values = update.model_dump(exclude_none=True)
-        if values.get("org_kind", self.settings.org_kind) not in ORG_KINDS:
+        kinds = org_kinds()
+        if values.get("org_kind", self.settings.org_kind) not in kinds:
             raise Invalid(
                 f"There is no kind of org named {values['org_kind']!r}. "
-                f"The kinds are: {', '.join(ORG_KINDS)}."
+                f"The kinds are: {', '.join(kinds)}."
             )
         before = self.settings.session_cost_limit
         now = self.settings.model_dump()

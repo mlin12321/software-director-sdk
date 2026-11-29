@@ -4,7 +4,10 @@ version is a commit, and a store of records is a hidden ref."""
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from openhands.agent_server.director.environment import CodingEnvironment
+from openhands.agent_server.director.environment import (
+    CodingEnvironment,
+    register_coding_environment,
+)
 from openhands.agent_server.director.environment.git import org_sync
 from openhands.agent_server.director.environment.git.checkouts import GitCheckouts
 from openhands.agent_server.director.environment.git.cli import common_dir
@@ -95,3 +98,8 @@ class GitCodingEnvironment(CodingEnvironment):
 
     def state_dir(self, repository: Path) -> Path:
         return common_dir(repository)
+
+
+# The environment a server is started with unless it names another.
+GIT = "git"
+register_coding_environment(GIT, GitCodingEnvironment)

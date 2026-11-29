@@ -4,7 +4,7 @@
 name: contracts
 description: What teams promise each other.
 tool_description: >-
-    IC only. Write the contracts between your sub-teams with the commands of
+    Write the contracts between your sub-teams with the commands of
     your file editor: `create` with the whole of them in `file_text`,
     `str_replace` to change one place, `insert` to add text after a line, or
     at the end with no `insert_line`. Write them before you propose

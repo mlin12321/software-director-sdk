@@ -51,6 +51,7 @@ from openhands.agent_server.director.models import (
     TeamEvent,
     Usage,
 )
+from openhands.agent_server.director.org import org_types_folders
 from openhands.agent_server.director.org_store import (
     OrgStore,
     division_lead_id,
@@ -62,7 +63,6 @@ from openhands.agent_server.director.org_store import (
 from openhands.agent_server.director.orgs import (
     SHIPPED_DOCUMENTS,
     SHIPPED_RESPONSIBILITIES,
-    SHIPPED_TYPES,
 )
 from openhands.agent_server.director.prompts import (
     HAND_OVER_ROLE,
@@ -709,7 +709,9 @@ DOCUMENTS = load_documents([SHIPPED_DOCUMENTS])
 RESPONSIBILITIES = load_responsibilities(
     [SHIPPED_RESPONSIBILITIES], DIRECTOR_TOOL_NAMES
 )
-SHIPPED = load_types(SHIPPED_TYPES, DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES)
+SHIPPED = load_types(
+    org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES
+)
 # What the shipped responsibilities tell their holders.
 MANAGER_ROLE = RESPONSIBILITIES["manager"].text
 DIVISION_LEAD_IC_ROLE = RESPONSIBILITIES["reviewer"].lead_text

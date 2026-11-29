@@ -208,7 +208,10 @@ class AgentConfinementService:
         """
         store = self.org()
         children = store.below(place.id)
-        kind = self.team_types.type_of(place)
+        # What it may write follows from what its responsibilities permit
+        # it, not from which member it is; how it is held to that is the
+        # environment's (`Confinement`).
+        permitted = self.team_types.type_of(place).permits(role)
         reviewer = self.team_types.team(place).reviewer
         # A team that has not started holds no one out of its directory:
         # the IC above may finish what it has there.
@@ -231,7 +234,7 @@ class AgentConfinementService:
             started,
             # A hand-over conversation is no agent of the place.
             checkout="" if hand_over else place.worktree_path,
-            edits=role == kind.writer,
+            edits=permitted.writes_in_folder,
         )
         repo_checkout = self.environment.checkouts.root_of(str(self.repo_dir()))
         return replace(
@@ -239,7 +242,7 @@ class AgentConfinementService:
             # It writes in its boundary from its main conversation alone;
             # at a Division Lead place it only reviews, in the human's own
             # checkout.
-            writes=role == kind.writer
+            writes=permitted.writes_in_folder
             and hand_over is None
             and not is_division_lead(place),
             aside=hand_over is not None,

@@ -30,6 +30,15 @@ class Permissions(BaseModel):
         ),
     )
 
+    def __or__(self, other: "Permissions") -> "Permissions":
+        """What the holder of both is permitted: whatever either permits."""
+        return Permissions(
+            **{
+                name: getattr(self, name) or getattr(other, name)
+                for name in type(self).model_fields
+            }
+        )
+
 
 class Responsibility(BaseModel):
     """A set of tools and permissions a type gives a member of its teams."""
