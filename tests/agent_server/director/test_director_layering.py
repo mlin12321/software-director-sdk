@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 import openhands.agent_server.director as director
 
@@ -258,6 +259,46 @@ def test_the_environment_is_said_without_git(module: str):
         "environment.records",
         "environment.remote",
     }
+
+
+_OF_THE_ENVIRONMENT = re.compile(
+    r"\bgit\b|worktree|branch|commit|checkout", re.IGNORECASE
+)
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "agent_types.py",
+        "team.py",
+        "responsibilities/schema.py",
+        "responsibilities/load.py",
+        *sorted(
+            f"orgs/responsibilities/{path.name}"
+            for path in (DIRECTOR / "orgs" / "responsibilities").glob("*.yaml")
+        ),
+    ],
+)
+def test_who_the_members_of_a_team_are_is_said_without_the_environment(module: str):
+    # That a member works in its team's folder is a permission. How its
+    # work is kept, compared and merged, and how the member is held to its
+    # folder, is the coding environment's: a type and a responsibility
+    # neither import it nor speak of what it is made of.
+    path = DIRECTOR / module
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".py":
+        reached = _reached(path)
+        assert not any("director.environment" in name for name in reached)
+    else:
+        # What a responsibility tells its holder is the director's words to
+        # agents, which name the work as the agents do it.
+        loaded = yaml.safe_load(text)
+        text = "\n".join(
+            str(loaded.get(key, ""))
+            for key in ("name", "description", "tools", "lead_tools", "permissions")
+        )
+
+    assert _OF_THE_ENVIRONMENT.findall(text) == []
 
 
 def test_the_director_is_one_class_that_holds_services():

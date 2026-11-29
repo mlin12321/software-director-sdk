@@ -22,6 +22,7 @@ shipped one.
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import reduce
 from pathlib import Path
 
 import yaml
@@ -36,7 +37,10 @@ from pydantic import (
 )
 
 from openhands.agent_server.director.documents.declared import Document
-from openhands.agent_server.director.responsibilities.schema import Responsibility
+from openhands.agent_server.director.responsibilities.schema import (
+    Permissions,
+    Responsibility,
+)
 from openhands.sdk.logger import get_logger
 
 
@@ -257,9 +261,19 @@ class Member(BaseModel):
         return self._held
 
     @property
+    def permissions(self) -> Permissions:
+        """What it is permitted: whatever one of its responsibilities
+        permits."""
+        return reduce(
+            Permissions.__or__,
+            (found.permissions for found in self._held),
+            Permissions(),
+        )
+
+    @property
     def writes(self) -> bool:
         """Whether it works in the team's folder."""
-        return any(found.permissions.writes_in_folder for found in self._held)
+        return self.permissions.writes_in_folder
 
     def offered(self, *, lead: bool = False) -> tuple[str, ...]:
         """The director's tools it has: those its responsibilities bring,
@@ -422,6 +436,12 @@ class TeamTemplate(BaseModel):
     def writer(self) -> str:
         """The member that works in the team's folder."""
         return next(name for name, member in self.agents.items() if member.writes)
+
+    def permits(self, member: str) -> Permissions:
+        """What ``member`` is permitted beside its tools; nothing, for one
+        the type does not name."""
+        found = self.agents.get(member)
+        return found.permissions if found else Permissions()
 
     def member_with(self, tool: str, *, lead: bool = False) -> str | None:
         """The first member that has ``tool``.
