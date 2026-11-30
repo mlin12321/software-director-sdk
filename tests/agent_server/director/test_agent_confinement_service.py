@@ -55,6 +55,7 @@ def service_for(
         org=lambda: store,
         team_types=team_types,
         run_state=lambda: kept,
+        missing_before_work=lambda team: None,
     )
 
 

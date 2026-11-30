@@ -1,0 +1,18 @@
+---
+# The member that works in its team's folder.
+name: writer
+description: Works in the team's folder, proposes its sub-teams and submits its work.
+permissions:
+    writes_in_folder: true
+tools:
+    - read_team_context
+    - raise_escalation
+    - resolve_escalation
+    - msg_manager
+    - propose_teams
+    - msg_team
+    - hand_over
+    - stop_team
+    - submit_review
+lead_tools:
+    - read_team_context

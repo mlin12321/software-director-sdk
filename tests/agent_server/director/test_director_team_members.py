@@ -10,10 +10,7 @@ import pytest
 from openhands.agent_server.director.agent_types import Names
 from openhands.agent_server.director.models import SplitChild
 from openhands.agent_server.director.prompts import (
-    DIVISION_LEAD_IC_ROLE,
-    DIVISION_LEAD_MANAGER_ROLE,
     HAND_OVER_ROLE,
-    MANAGER_ROLE,
     STALL_QUESTION,
     WITH_SUB_TEAMS,
     in_words,
@@ -24,6 +21,7 @@ from openhands.agent_server.director.tools import (
     ApproveTeamsTool,
     ProposeTeamsTool,
     RaiseEscalationTool,
+    ReviewTeamTool,
     SubmitReviewTool,
 )
 from openhands.agent_server.director.tools.definition import (
@@ -34,16 +32,22 @@ from openhands.agent_server.director.tools.remote import call_tool, list_tools
 from tests.agent_server.director.conftest import (
     APPROVE,
     BENCH,
-    LAB,
+    DIVISION_LEAD_IC_ROLE,
+    DIVISION_LEAD_MANAGER_ROLE,
+    MANAGER_ROLE,
     FakeLauncher,
+    accept,
     agent_conversation,
     an_org,
     commit,
+    division_lead_of,
     node,
     proposing,
     tasked,
     use,
+    write_lab,
 )
+from tests.agent_server.director.test_director_sessions import opened, own_checkout
 
 
 TEAMS = proposing(
@@ -63,9 +67,9 @@ async def service(
     repo: Path, launcher: FakeLauncher, tmp_path: Path
 ) -> AsyncIterator[DirectorService]:
     config = tmp_path / "config" / "director.yaml"
-    (config.parent / "types").mkdir(parents=True)
+    config.parent.mkdir(parents=True)
     config.write_text("")
-    (config.parent / "types" / "lab.yaml").write_text(LAB)
+    write_lab(config.parent)
     service = await an_org(repo, launcher, config, agent_type="lab")
     yield service
     await service.aclose()
@@ -256,4 +260,35 @@ async def test_a_page_is_told_who_the_members_of_each_type_are(
     assert shipped == [
         ("ic", "IC", True, True, False),
         ("manager", "Manager", False, False, True),
+    ]
+
+
+async def test_what_waits_of_a_session_names_the_member_that_settles_it(
+    service: DirectorService, launcher: FakeLauncher, repo: Path, tmp_path: Path
+):
+    first = (await opened(service, at="root", title="Frame")).session.teams[0].id
+    second = (await opened(service, at="root", title="Legs")).session.teams[0].id
+    for team, content in ((first, "frame\n"), (second, "legs\n")):
+        worktree = own_checkout(service, repo, tmp_path, team)
+        commit(worktree, "notes.md", content)
+        await use(
+            service,
+            member(service, "bench", team),
+            SubmitReviewTool,
+            SubmitReviewAction(summary="Done."),
+        )
+    for team in (first, second):
+        await use(
+            service,
+            member(service, "referee", division_lead_of(service, team)),
+            ReviewTeamTool,
+            accept(team),
+        )
+
+    # What does not merge with the first is settled by the member of the
+    # second's Division Lead place that reviews, under its own name.
+    waits = node(service, division_lead_of(service, second)).merge
+    assert waits is not None
+    assert [(item.key, item.gate, item.settled_with_teams) for item in waits.items] == [
+        ("notes.md", "referee", False)
     ]

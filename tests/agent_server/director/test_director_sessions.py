@@ -835,7 +835,12 @@ async def test_work_that_meets_merged_work_is_reconciled_before_it_is_merged(
         service,
         division_lead_ic(service, second),
         ReviewTeamTool,
-        ReviewTeamAction(team=second, decision="accept", reconciled="Both lines hold."),
+        ReviewTeamAction(
+            team=second,
+            decision="accept",
+            checked="The task: done in the diff.",
+            reconciled="Both lines hold.",
+        ),
     )
 
     assert (repo / ROUTES).read_text() == "refunds\ntwo\nthree\nfour\nvouchers\n"
@@ -920,7 +925,12 @@ async def test_a_spec_written_over_one_that_changed_meanwhile_is_reconciled(
         service,
         division_lead_ic(service, top),
         ReviewTeamTool,
-        ReviewTeamAction(team=top, decision="accept", reconciled="Refunds holds."),
+        ReviewTeamAction(
+            team=top,
+            decision="accept",
+            checked="The task: done in the diff.",
+            reconciled="Refunds holds.",
+        ),
     )
 
     assert service.org_load.team_memory.read("services/api/spec.md") == "# Refunds"

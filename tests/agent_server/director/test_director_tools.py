@@ -17,7 +17,6 @@ from openhands.agent_server.director.models import (
 from openhands.agent_server.director.org_store import (
     team_id_of,
 )
-from openhands.agent_server.director.prompts import MANAGER_ROLE
 from openhands.agent_server.director.service import (
     DirectorService,
 )
@@ -51,6 +50,7 @@ from openhands.sdk.errors import NotFound
 from tests.agent_server.director.conftest import (
     APPROVE,
     CENTS,
+    MANAGER_ROLE,
     ORG_PROTOCOL,
     PRUNE_API,
     SPLIT,
@@ -160,10 +160,47 @@ async def test_the_ic_writes_the_spec_its_sub_teams_inherit(service: DirectorSer
         service,
         division_lead_ic(service),
         ReviewTeamTool,
-        ReviewTeamAction(team=node(service, "root").id, decision="accept"),
+        ReviewTeamAction(
+            team=node(service, "root").id,
+            decision="accept",
+            checked="The task: done in the diff.",
+        ),
     )
 
     assert "integer cents" in (service.org_load.team_memory.read("spec.md") or "")
+
+
+async def test_work_is_not_accepted_without_what_the_reviewer_checked(
+    service: DirectorService,
+):
+    await use(
+        service, ic(service), SubmitReviewTool, SubmitReviewAction(summary="Done.")
+    )
+    top = node(service, "root").id
+
+    refused = await use(
+        service,
+        division_lead_ic(service),
+        ReviewTeamTool,
+        ReviewTeamAction(team=top, decision="accept", checked="  "),
+    )
+
+    assert refused.is_error and "`checked`" in refused.text
+    review = node(service, "root").review
+    assert review is not None and review.state == "pending"
+
+    accepted = await use(
+        service,
+        division_lead_ic(service),
+        ReviewTeamTool,
+        ReviewTeamAction(
+            team=top,
+            decision="accept",
+            checked="Go 1.21 in go.mod: go.mod line 3. The handler: rest/server.go.",
+        ),
+    )
+
+    assert not accepted.is_error
 
 
 async def test_proposed_sub_teams_wait_for_the_manager(
@@ -191,12 +228,47 @@ async def test_proposed_sub_teams_wait_for_the_manager(
     assert "approve_teams sets them up exactly as written" in told
 
 
+async def test_work_is_not_submitted_before_the_teams_spec_is_written(
+    service: DirectorService,
+):
+    await split_root(service)
+    conversation = ic(service, "services.api")
+    assert conversation is not None
+    done = {"summary": "Served."}
+
+    refused = call_tool(service, UUID(conversation), "submit_review", done)
+
+    assert refused.is_error and "no spec yet" in refused.text
+    assert node(service, "services.api").review is None
+    call_tool(
+        service,
+        UUID(conversation),
+        "write_spec",
+        {"command": "create", "file_text": "# API\n"},
+    )
+    # Nothing but the spec was missing: what refuses it now is its work.
+    again = call_tool(service, UUID(conversation), "submit_review", done)
+    assert "no spec yet" not in again.text
+
+
 async def test_sub_teams_are_not_proposed_before_their_contracts_are_written(
     service: DirectorService,
 ):
     conversation = ic(service)
     assert conversation is not None
     teams = {"teams": [team.model_dump() for team in SPLIT.teams]}
+
+    unplanned = call_tool(service, UUID(conversation), "propose_teams", teams)
+
+    # A team writes its spec before anything else.
+    assert unplanned.is_error and "no spec yet" in unplanned.text
+    assert "`write_spec`, then do this again" in unplanned.text
+    call_tool(
+        service,
+        UUID(conversation),
+        "write_spec",
+        {"command": "create", "file_text": "# Checkout\n"},
+    )
 
     refused = call_tool(service, UUID(conversation), "propose_teams", teams)
 
@@ -513,8 +585,8 @@ async def test_each_agent_sees_the_threads_it_takes_part_in(service: DirectorSer
     def threads(node_id: str) -> list[tuple[str, str, list[tuple[str, str]]]]:
         return [
             (
-                thread.manager_node_id,
-                thread.ic_node_id,
+                thread.ends[0].node_id,
+                thread.ends[1].node_id,
                 [(message.sender, message.text) for message in thread.messages],
             )
             for thread in service.team_context.threads_of(node(service, node_id))
@@ -883,14 +955,14 @@ async def test_a_prune_is_refused_and_the_team_stays(
     assert launcher.deleted == []
 
 
-async def test_a_sub_team_is_told_the_contracts_and_not_the_spec_of_the_team_above(
+async def test_a_sub_team_is_told_the_contracts_and_the_spec_of_the_team_above(
     service: DirectorService, launcher: FakeLauncher
 ):
     await use(
         service,
         ic(service),
         WriteSpecTool,
-        WriteSpecAction(file_text="# Checkout\n\nInternal notes of the root team."),
+        WriteSpecAction(file_text="# Checkout\n\nThe API matters most."),
     )
     await split_root(service)
     api_ic = ic(service, "services.api")
@@ -915,13 +987,17 @@ async def test_a_sub_team_is_told_the_contracts_and_not_the_spec_of_the_team_abo
     )
 
     assert "POST /checkout returns {order_id}" in briefing
-    assert "Internal notes of the root team." not in briefing
+    # The spec above is shown as where its part stands, not as a promise.
+    assert "The spec of the team above, to see where your part stands" in briefing
+    assert "The API matters most." in briefing
     assert context["spec"] == "# API\n\nUses Flask."
+    assert context["spec_of_the_team_above"] == ["# Checkout\n\nThe API matters most."]
     assert context["contracts_with_the_teams_beside_you"] == [
         "POST /checkout returns {order_id}\n"
     ]
     assert context["contracts_between_your_sub_teams"] == []
-    assert "Internal notes of the root team." not in json.dumps(context)
+    # The team at the top has no team above to read one of.
+    assert root_context["spec_of_the_team_above"] == []
     assert root_context["contracts_between_your_sub_teams"] == [
         "POST /checkout returns {order_id}\n"
     ]

@@ -4,12 +4,14 @@ Importing this package registers them. They run in the server's own process
 against its director, so they exist only in the agent server.
 """
 
+from openhands.agent_server.director.tool_registry import register_director_tool
 from openhands.agent_server.director.tools.definition import (
     ApproveTeamsTool,
     DeclineTeamsTool,
     HandOverTool,
     MsgIcTool,
     MsgManagerTool,
+    MsgMemberTool,
     MsgTeamTool,
     ProposeTeamsTool,
     PruneTeamTool,
@@ -21,6 +23,8 @@ from openhands.agent_server.director.tools.definition import (
     StopTeamTool,
     SubmitReviewTool,
 )
+from openhands.agent_server.director.tools.spec import ToolSpec
+from openhands.agent_server.director.tools.sub_agents import HeldTaskToolSet
 
 
 __all__ = [
@@ -28,8 +32,10 @@ __all__ = [
     "SettleTeamsTool",
     "DeclineTeamsTool",
     "HandOverTool",
+    "HeldTaskToolSet",
     "MsgIcTool",
     "MsgManagerTool",
+    "MsgMemberTool",
     "MsgTeamTool",
     "ProposeTeamsTool",
     "PruneTeamTool",
@@ -39,4 +45,6 @@ __all__ = [
     "ReviewTeamTool",
     "StopTeamTool",
     "SubmitReviewTool",
+    "ToolSpec",
+    "register_director_tool",
 ]

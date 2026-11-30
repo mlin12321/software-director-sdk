@@ -37,13 +37,22 @@ _INSERT_LINE = (
 
 
 class MsgManagerArguments(BaseModel):
-    """Write to your team's Manager."""
+    """Write to the member of your team that approves its sub-teams."""
 
     text: str = Field(description="The message, in your own words.")
 
 
+class MsgMemberArguments(BaseModel):
+    """Write to another member of your own team."""
+
+    member: str = Field(
+        description="The member of your team to write to, by what it is called."
+    )
+    text: str = Field(description="The message, in your own words.")
+
+
 class ProposeTeamsArguments(BaseModel):
-    """Propose sub-teams to your team's Manager."""
+    """Propose sub-teams to the member of your team that approves them."""
 
     teams: list[ProposedTeam] = Field(
         min_length=1,
@@ -63,25 +72,25 @@ class ProposeTeamsArguments(BaseModel):
         ),
     )
     text: str = Field(
-        default="", description="Why you want these teams, for your Manager."
+        default="", description="Why you want these teams, for whoever approves them."
     )
 
 
 class MsgIcArguments(BaseModel):
-    """Write to an IC."""
+    """Write to the member that does a team's work."""
 
     text: str = Field(description="The message, in your own words.")
     team: str = Field(
         default="",
         description=(
-            "The id of a team directly below yours, to write to its "
-            "IC. Leave empty for your own team's IC."
+            "The id of a team directly below yours, to write to the member "
+            "that does its work. Leave empty for the one of your own team."
         ),
     )
 
 
 class ApproveTeamsArguments(BaseModel):
-    """Approve the sub-teams your IC proposed, as written."""
+    """Approve the sub-teams your team proposed, as written."""
 
 
 class SettleTeamsArguments(BaseModel):
@@ -98,7 +107,7 @@ class SettleTeamsArguments(BaseModel):
     )
     note: str = Field(
         default="",
-        description="Why, in a sentence or two; the session's IC is told.",
+        description="Why, in a sentence or two; the session's team is told.",
     )
     merge_choices: list[DocumentChoice] = Field(
         default_factory=list,
@@ -111,12 +120,12 @@ class SettleTeamsArguments(BaseModel):
 
 
 class DeclineTeamsArguments(BaseModel):
-    """Decline the sub-teams your IC proposed."""
+    """Decline the sub-teams your team proposed."""
 
     reason: str = Field(
         description=(
-            "Why they are declined and what would change your mind; your IC "
-            "is told, and it is kept in the record."
+            "Why they are declined and what would change your mind; whoever "
+            "proposed them is told, and it is kept in the record."
         )
     )
 
@@ -167,6 +176,14 @@ class ReviewTeamArguments(BaseModel):
         default_factory=list,
         description="What must change; required to reject.",
     )
+    checked: str = Field(
+        default="",
+        description=(
+            "Required to accept: each thing the task or request asks for, "
+            "taken from its text and from every file it names, and where in "
+            "the diff you found it done. Name what you could not verify."
+        ),
+    )
     needed_above: str = Field(
         default="",
         description=(
@@ -195,7 +212,7 @@ class ReviewTeamArguments(BaseModel):
 
 
 class MsgTeamArguments(BaseModel):
-    """Write to the IC of a team below yours."""
+    """Write to a team below yours."""
 
     team: str = Field(description="The id of a team directly below yours.")
     text: str = Field(description="The message, in your own words.")
@@ -227,14 +244,22 @@ class StopTeamArguments(BaseModel):
     """Stop a team below yours that has gone on too long without progress."""
 
     team: str = Field(description="The id of a team directly below yours.")
-    reason: str = Field(description="Why the team is stopped; your Manager is told.")
+    reason: str = Field(
+        description=(
+            "Why the team is stopped; whoever may remove teams of yours is told."
+        )
+    )
 
 
 class PruneTeamArguments(BaseModel):
     """Remove a team below yours that is grossly inefficient."""
 
     team: str = Field(description="A team directly below yours.")
-    reason: str = Field(description="Why the team is removed; its IC above is told.")
+    reason: str = Field(
+        description=(
+            "Why the team is removed; the member that does your team's work is told."
+        )
+    )
 
 
 READ_TEAM_CONTEXT = ToolSpec(
@@ -250,8 +275,9 @@ READ_TEAM_CONTEXT = ToolSpec(
 
 MSG_MANAGER = ToolSpec(
     name="msg_manager",
-    summary="IC only, with sub-teams. Write to your team's Manager, in your own "
-    "words: say how the teams below are doing, say when one struggles "
+    summary="For a team with sub-teams. Write to the member of your team that "
+    "approves its sub-teams, in your own words: say how the teams below "
+    "are doing, say when one struggles "
     "and you cannot fix it, or when two of them are at odds. To propose "
     "sub-teams use propose_teams.",
     arguments=MsgManagerArguments,
@@ -260,11 +286,23 @@ MSG_MANAGER = ToolSpec(
     ),
 )
 
+MSG_MEMBER = ToolSpec(
+    name="msg_member",
+    summary="Write to another member of your own team, in your own words. "
+    "`read_team_context` says who the members of your team are. It "
+    "decides nothing: what a team proposes, submits or settles goes "
+    "through the tool for that.",
+    arguments=MsgMemberArguments,
+    act=lambda service, caller, action: agent_actions.msg_member(
+        service, caller, action.member, action.text
+    ),
+)
+
 PROPOSE_TEAMS = ToolSpec(
     name="propose_teams",
-    summary="IC only. Propose sub-teams to your team's Manager. The proposal is "
-    "checked at once, and nothing is set up until the Manager approves; "
-    "you are told either way.",
+    summary="Propose sub-teams to the member of your team that approves them. "
+    "The proposal is checked at once, and nothing is set up until it is "
+    "approved; you are told either way.",
     arguments=ProposeTeamsArguments,
     act=lambda service, caller, action: agent_actions.propose_teams(
         service,
@@ -277,9 +315,9 @@ PROPOSE_TEAMS = ToolSpec(
 
 MSG_IC = ToolSpec(
     name="msg_ic",
-    summary="Manager only. Write to your team's IC, or to the IC of a team "
-    "directly below: feedback, a decision, what you are about to "
-    "change. A message decides nothing: sub-teams your IC proposed "
+    summary="Write to the member that does your team's work, or to the one of "
+    "a team directly below: feedback, a decision, what you are about to "
+    "change. A message decides nothing: sub-teams your team proposed "
     "still wait for approve_teams or decline_teams.",
     arguments=MsgIcArguments,
     act=lambda service, caller, action: agent_actions.msg_ic(
@@ -289,10 +327,10 @@ MSG_IC = ToolSpec(
 
 MSG_TEAM = ToolSpec(
     name="msg_team",
-    summary="IC only. Write to the IC of a team directly below yours: its task, "
+    summary="Write to a team directly below yours: its task, "
     "a hint, a correction, a change of priority. A team that was set up "
     "and not started yet starts with the first message, which is its "
-    "task. Its IC does not answer in a message; it acts on what you "
+    "task. The team does not answer in a message; it acts on what you "
     "wrote or raises an escalation. Writing to a team you stopped sets "
     "it going again.",
     arguments=MsgTeamArguments,
@@ -315,12 +353,12 @@ SEND_DOCUMENT = ToolSpec(
 
 STOP_TEAM = ToolSpec(
     name="stop_team",
-    summary="IC only. A last resort, to be used very sparingly: stop a team "
+    summary="A last resort, to be used very sparingly: stop a team "
     "directly below yours that has gone on too long without progress "
     "and that a message did not help. Its agents and those of every "
     "team below it end the step they are in and are sent nothing until "
-    "you write to the team with msg_team. Your Manager is told and may "
-    "remove the team.",
+    "you write to the team with msg_team. Whoever may remove teams of "
+    "yours is told and may remove the team.",
     arguments=StopTeamArguments,
     act=lambda service, caller, action: agent_actions.stop_team(
         service, caller, action.team, action.reason
@@ -329,8 +367,8 @@ STOP_TEAM = ToolSpec(
 
 APPROVE_TEAMS = ToolSpec(
     name="approve_teams",
-    summary="Manager only. Approve the sub-teams your IC proposed. They are set "
-    "up exactly as its message wrote them; you cannot change them here. "
+    summary="Approve the sub-teams your team proposed. They are set "
+    "up exactly as the proposal wrote them; you cannot change them here. "
     "To decline them use decline_teams.",
     arguments=ApproveTeamsArguments,
     act=lambda service, caller, _action: agent_actions.approve_teams(service, caller),
@@ -338,11 +376,11 @@ APPROVE_TEAMS = ToolSpec(
 
 DECLINE_TEAMS = ToolSpec(
     name="decline_teams",
-    summary="Manager only. Decline the sub-teams your IC proposed, saying why. "
-    "Nothing is set up, your IC is told the reason, and the reason is "
+    summary="Decline the sub-teams your team proposed, saying why. Nothing "
+    "is set up, whoever proposed them is told the reason, and the reason is "
     "kept in the record, where it is shown when the same folders "
     "are proposed again. Also the way to ask for a different division: "
-    "say what to change, and your IC proposes again.",
+    "say what to change, and they are proposed again.",
     arguments=DeclineTeamsArguments,
     act=lambda service, caller, action: agent_actions.decline_teams(
         service, caller, action.reason
@@ -351,7 +389,8 @@ DECLINE_TEAMS = ToolSpec(
 
 SETTLE_TEAMS = ToolSpec(
     name="settle_teams",
-    summary="Division Lead Manager only. Settle the teams, and the documents "
+    summary="Where your team reviews a session's work. Settle the teams, and "
+    "the documents "
     "that wait with them, that both a session and other accepted work "
     "changed: for each, the org's or the session's; a team taken from "
     "the session may go under another team or get another name; a "
@@ -370,10 +409,11 @@ SETTLE_TEAMS = ToolSpec(
 
 RAISE_ESCALATION = ToolSpec(
     name="raise_escalation",
-    summary="Raise something you cannot settle yourself. An IC's goes to the IC "
-    "of the team above and a Manager's to the Manager there, which "
+    summary="Raise something you cannot settle yourself. It goes to the agent "
+    "of your own role in the team above, which "
     "settles it or passes it up; it reaches the human only when no team "
-    "could. A team is shown as blocked while its IC waits on one.",
+    "could. A team is shown as blocked while the member that does its "
+    "work waits on one.",
     arguments=RaiseEscalationArguments,
     act=lambda service, caller, action: agent_actions.raise_escalation(
         service,
@@ -402,8 +442,8 @@ RESOLVE_ESCALATION = ToolSpec(
 
 SUBMIT_REVIEW = ToolSpec(
     name="submit_review",
-    summary="IC only. Submit your team's work when it is complete: commit it "
-    "first, say what you delivered, then stop. The IC of the team above "
+    summary="Submit your team's work when it is complete: commit it "
+    "first, say what you delivered, then stop. The team above "
     "reviews it and you are woken with the outcome. Work of your "
     "sub-teams that you accepted goes with it.",
     arguments=SubmitReviewArguments,
@@ -414,8 +454,10 @@ SUBMIT_REVIEW = ToolSpec(
 
 REVIEW_TEAM = ToolSpec(
     name="review_team",
-    summary="IC only. Accept the work a team directly below yours submitted, or "
-    "reject it with what must change. Accepted work of a team with its "
+    summary="Accept the work a team directly below yours submitted, or "
+    "reject it with what must change. To accept, say in `checked` what the "
+    "work was asked to do and where you found each done. Accepted work of "
+    "a team with its "
     "own worktree is merged into your checkout. If your team changed "
     "nothing itself, accepted work goes on up without another review. "
     "Work is accepted in the order it was submitted. Work that changed "
@@ -434,17 +476,18 @@ REVIEW_TEAM = ToolSpec(
         action.needed_above,
         action.reconciled,
         action.merge_choices,
+        action.checked,
     ),
 )
 
 PRUNE_TEAM = ToolSpec(
     name="prune_team",
-    summary="Manager only. Remove a team directly below yours that is grossly "
+    summary="Remove a team directly below yours that is grossly "
     "inefficient, with every team below it. Rare, and never a "
     "precaution: wait until the team has had enough tasks to judge it "
     "by. Its agents are deleted and the uncommitted changes in its "
     "folder are discarded (git keeps a copy). The folder goes back "
-    "to your team's IC, who is told why.",
+    "to the member that does your team's work, who is told why.",
     arguments=PruneTeamArguments,
     act=lambda service, caller, action: agent_actions.prune_team(
         service,
@@ -456,7 +499,7 @@ PRUNE_TEAM = ToolSpec(
 
 HAND_OVER = ToolSpec(
     name="hand_over",
-    summary="IC only. After teams below yours were replaced or pruned, pass on "
+    summary="After teams below yours were replaced or pruned, pass on "
     "to a team directly below what it should know of what they left. "
     "Nothing of a removed team reaches another team unless you do "
     "this. The team is told with its next message and records what "
@@ -474,6 +517,7 @@ DIRECTOR_TOOL_SPECS: dict[str, ToolSpec] = {
     for tool in (
         READ_TEAM_CONTEXT,
         MSG_MANAGER,
+        MSG_MEMBER,
         PROPOSE_TEAMS,
         MSG_IC,
         MSG_TEAM,

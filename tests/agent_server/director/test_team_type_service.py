@@ -13,6 +13,7 @@ from openhands.agent_server.director.service.team_type_service import (
     DIRECTOR_TOOL_NAMES,
     TeamTypeService,
 )
+from openhands.agent_server.director.tool_registry import registered_tool_names
 from tests.agent_server.director.conftest import (
     ANALYST,
     open_session_in,
@@ -100,7 +101,12 @@ def test_every_tool_offered_is_the_directors_or_a_documents(
         protocol.document.written_with for protocol in team_types.protocols.values()
     }
 
-    assert set(team_types.tool_names) == {*DIRECTOR_TOOL_NAMES, *written_with}
+    # Beside these, the tools whoever runs the server added.
+    assert set(team_types.tool_names) == {
+        *DIRECTOR_TOOL_NAMES,
+        *registered_tool_names(),
+        *written_with,
+    }
     assert set(team_types.hand_over_tools) <= set(team_types.tool_names)
 
 

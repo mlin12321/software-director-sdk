@@ -1,6 +1,7 @@
 """The director's state for one server: an org tree and its team_memory."""
 
 import asyncio
+import os
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,8 +15,14 @@ from openhands.agent_server.director.documents.store import (
     RecordDocumentStore,
 )
 from openhands.agent_server.director.documents.tree import TeamTree
-from openhands.agent_server.director.environment import Checkouts, CodingEnvironment
-from openhands.agent_server.director.environment.git import GitCodingEnvironment
+from openhands.agent_server.director.environment import (
+    Checkouts,
+    CodingEnvironment,
+    coding_environment,
+)
+
+# Imported for what it registers: the environment over git, as `git`.
+from openhands.agent_server.director.environment.git import GIT
 from openhands.agent_server.director.intents import Accept, LandOrg
 from openhands.agent_server.director.launch import TeamLauncher
 from openhands.agent_server.director.org_store import (
@@ -88,6 +95,9 @@ from openhands.agent_server.director.service.session_record_service import (
     SessionRecordService,
 )
 from openhands.agent_server.director.service.start_line_service import StartLineService
+from openhands.agent_server.director.service.sub_agent_service import (
+    SubAgentService,
+)
 from openhands.agent_server.director.service.team_context_service import (
     TeamContextService,
 )
@@ -135,6 +145,8 @@ MODEL_CALL_TIMEOUT_SECONDS = 120.0
 # started; under `aside`, what was in the way of the team's accepted work.
 # After a conversation id: the script an ACP agent's process is started by.
 _REMEMBERED_FILE = "director.json"
+# Names the coding environment a server is started with; `git` without it.
+ENVIRONMENT_VARIABLE = "OH_DIRECTOR_ENVIRONMENT"
 # The steps the director takes for a team's review, in its own lane.
 _REVIEW_STEPS = ("request_review", "accept")
 
@@ -202,6 +214,7 @@ class DirectorService:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         stall_poll: float = STALL_POLL_SECONDS,
         config_file: Path | None = None,
+        environment: str = GIT,
     ) -> None:
         """
         Args:
@@ -211,9 +224,12 @@ class DirectorService:
                 and the types it ships.
             clock: The time, for telling how long a team has shown no
                 progress.
+            environment: The name of the coding environment the teams work
+                in, as it was registered (`register_coding_environment`).
 
         Raises:
             InvalidOrgConfig: ``config_file`` does not hold settings.
+            EnvironmentFailed: Nobody registered ``environment``.
             stall_poll: How many seconds lie between two looks for teams
                 that show no progress.
             server_url: Where this server answers, for agents that reach the
@@ -234,10 +250,11 @@ class DirectorService:
         self.remembered = RememberedFile(remembered)
         self._review_instructions_ready: asyncio.Task[None] | None = None
         self._stop_guard: Callable[[], None] | None = None
+        self._stop_sub_agents: Callable[[], None] | None = None
         self._stop_resume: Callable[[], None] | None = None
         self._clock = clock
         self._run_limit_retry = run_limit_retry
-        self.environment: CodingEnvironment = GitCodingEnvironment()
+        self.environment: CodingEnvironment = coding_environment(environment)
         self.checkouts: Checkouts = self.environment.checkouts
         self.org_state = OrgStateService(
             repo_dir=lambda: self.org_load.repo_dir,
@@ -289,7 +306,13 @@ class DirectorService:
             environment=self.environment,
             find_org=self.org_load.find_org,
             record_need=self.team_history.record_need,
+            missing_before_work=lambda team: (
+                self.org_settings.team_documents().missing_before_work(
+                    self.team_types.reader_of(team)
+                )
+            ),
         )
+        self.sub_agents = SubAgentService(guard=self.confinement.guard_action)
         self.org_settings = OrgSettingsService(
             environment=self.environment,
             config_file=config_file,
@@ -354,6 +377,7 @@ class DirectorService:
             config_file=config.director_config_path,
             max_concurrent_runs=config.max_concurrent_runs,
             server_url=config.director_server_url,
+            environment=os.environ.get(ENVIRONMENT_VARIABLE) or GIT,
         )
 
     def _org(self) -> OrgStore:
@@ -631,6 +655,7 @@ class DirectorService:
         await self.org_save.__aenter__()
         self._stop_status = launcher.on_status(self.org_run.on_status)
         self._stop_guard = launcher.on_action(self.confinement.guard_action)
+        self._stop_sub_agents = launcher.on_status(self.sub_agents.on_status)
         self._stop_resume = launcher.on_resume(self.confinement.with_tools_again)
         await asyncio.to_thread(self.confinement.look_for_sandbox)
         bind_director(self)
@@ -670,6 +695,9 @@ class DirectorService:
         if self._stop_guard is not None:
             self._stop_guard()
             self._stop_guard = None
+        if self._stop_sub_agents is not None:
+            self._stop_sub_agents()
+            self._stop_sub_agents = None
         if self._stop_resume is not None:
             self._stop_resume()
             self._stop_resume = None

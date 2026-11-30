@@ -235,3 +235,31 @@ def test_init_serves_conversations_when_the_director_cannot_start(tmp_path: Path
             "/api/conversations/search", headers={"X-Session-API-Key": "k"}
         )
         assert resp.status_code == 200
+
+
+def test_a_callback_added_before_the_first_message_sees_every_action(tmp_path: Path):
+    from openhands.sdk import Conversation, LocalConversation
+    from openhands.sdk.llm import Message, TextContent
+    from openhands.sdk.testing import TestLLM
+
+    llm = TestLLM.from_messages(
+        [Message(role="assistant", content=[TextContent(text="done")])]
+    )
+    made_with: list[str] = []
+    added: list[str] = []
+    conversation = Conversation(
+        agent=Agent(llm=llm, tools=[]),
+        workspace=str(tmp_path),
+        visualizer=None,
+        callbacks=[lambda event: made_with.append(event.id)],
+    )
+    assert isinstance(conversation, LocalConversation)
+
+    conversation.add_callback(lambda event: added.append(event.id))
+    conversation.send_message("go")
+    conversation.run()
+
+    # It is asked first, so what it blocks is blocked for the others too.
+    assert added and added == made_with
+    with pytest.raises(RuntimeError, match="before the conversation's first message"):
+        conversation.add_callback(lambda event: None)

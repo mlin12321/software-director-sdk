@@ -24,6 +24,7 @@ from tests.agent_server.director.conftest import (
     an_org,
     node,
     use,
+    write_lab,
 )
 
 
@@ -36,19 +37,18 @@ async def service(
     repo: Path, launcher: FakeLauncher, tmp_path: Path
 ) -> AsyncIterator[DirectorService]:
     config = tmp_path / "config" / "director.yaml"
-    (config.parent / "types").mkdir(parents=True)
-    (config.parent / "documents").mkdir()
+    (config.parent / "documents").mkdir(parents=True)
     config.write_text("")
     (config.parent / "documents" / "glossary.yaml").write_text(GLOSSARY)
-    lab = LAB.replace("tools: [read_team_context, raise", GIVEN_TO_THE_BENCH, 1)
+    lab = LAB.replace("tools: [report, write_spec]", GIVEN_TO_THE_BENCH, 1)
     assert lab != LAB
-    (config.parent / "types" / "lab.yaml").write_text(lab + KEEPS_GLOSSARY)
+    write_lab(config.parent, lab + KEEPS_GLOSSARY)
     service = await an_org(repo, launcher, config, agent_type="lab")
     yield service
     await service.aclose()
 
 
-GIVEN_TO_THE_BENCH = "tools: [write_glossary, read_team_context, raise"
+GIVEN_TO_THE_BENCH = "tools: [report, write_spec, write_glossary]"
 KEEPS_GLOSSARY = "documents:\n    glossary:\n"
 
 
@@ -67,7 +67,7 @@ async def test_a_document_of_the_orgs_own_is_written_with_a_tool_made_for_it(
     service: DirectorService, launcher: FakeLauncher
 ):
     assert "write_glossary" in service.team_types.tool_names
-    assert launcher.root_tools == ["write_glossary", *BENCH]
+    assert launcher.root_tools == [*BENCH, "write_glossary"]
     offered = {tool.name: tool for tool in list_tools(service, UUID(bench(service)))}
     assert "glossary" in offered["write_glossary"].description
 

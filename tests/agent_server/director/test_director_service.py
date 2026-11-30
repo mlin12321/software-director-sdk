@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from collections.abc import AsyncIterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 from uuid import UUID, uuid4
 
@@ -20,7 +21,6 @@ from openhands.agent_server.director.models import (
     SplitChild,
 )
 from openhands.agent_server.director.org_store import AGENT_LOST, team_id_of
-from openhands.agent_server.director.prompts import MANAGER_ROLE
 from openhands.agent_server.director.service import (
     DirectorService,
 )
@@ -29,6 +29,8 @@ from openhands.sdk import LLM, Agent
 from openhands.sdk.conversation.request import AgentLaunchAdditions
 from openhands.sdk.conversation.state import ConversationExecutionStatus
 from openhands.sdk.errors import Conflict, NotFound, Unavailable, Unprocessable
+from openhands.sdk.event import ActionEvent
+from openhands.sdk.tool import Action
 from openhands.sdk.tool.registry import list_registered_tools
 from openhands.sdk.tool.spec import Tool
 from openhands.tools.apply_patch.definition import ApplyPatchAction
@@ -38,6 +40,7 @@ from openhands.tools.glob.definition import GlobAction
 from openhands.tools.grep.definition import GrepAction
 from openhands.tools.terminal.definition import TerminalAction
 from tests.agent_server.director.conftest import (
+    MANAGER_ROLE,
     ORG_PROTOCOL,
     SHIPPED,
     FakeLauncher,
@@ -51,6 +54,7 @@ from tests.agent_server.director.conftest import (
     root_conversation,
     run_git,
     session_contracts,
+    session_spec,
     shipped,
     shipped_tools,
     tasked,
@@ -173,7 +177,8 @@ async def test_a_manager_derived_from_its_ic_gets_its_own_tools_in_their_place(
     adapted = manager_start.adapt_agent(ic_agent)
 
     names = [tool.name for tool in adapted.tools]
-    assert names == ["terminal", *shipped_tools("manager")]
+    assert names[0] == "terminal"
+    assert sorted(names[1:]) == sorted(shipped_tools("manager"))
     assert adapted.tools[0].params == {"shell": "/bin/sh"}
 
 
@@ -483,6 +488,7 @@ async def split_root(service: DirectorService, *children: SplitChild) -> None:
         return agent_actions.caller_of(service, UUID(conversation_id))
 
     session_contracts(service, node(service, "root"), "Nothing to keep yet.")
+    session_spec(service, node(service, "root"))
     agent_actions.propose_teams(
         service, caller("ic"), as_proposed(list(children)), [], ""
     )
@@ -743,6 +749,41 @@ async def test_reading_and_tools_that_name_no_file_are_never_refused(
     assert attempt(service, api_ic, "file_editor", view) is None
     command = TerminalAction(command="cat ../../README.md")
     assert attempt(service, api_ic, "terminal", command) is None
+
+
+async def test_an_ic_changes_no_file_before_its_teams_spec_is_written(
+    service: DirectorService, repo: Path
+):
+    await service.session_lifecycle.create_org(org_request(repo))
+    await service.work_queue.settled()
+    root = node(service, "root")
+    root_ic = agent_conversation(root, "ic")
+    assert root_ic is not None
+
+    def asked(tool: str, action: Action) -> str | None:
+        event = cast(ActionEvent, SimpleNamespace(tool_name=tool, action=action))
+        return service.confinement.guard_action(UUID(root_ic), event)
+
+    write = create(repo / "a.py")
+    look = FileEditorAction(command="view", path=str(repo / "README.md"))
+
+    # It may look into what is asked, with the terminal too, but not write.
+    assert "no spec yet" in (asked("file_editor", write) or "")
+    assert asked("file_editor", look) is None
+    assert asked("terminal", TerminalAction(command="ls")) is None
+
+    # What a command does cannot be told beforehand: once one has changed
+    # files of the folder, the terminal is closed until the spec is there.
+    (Path(root.worktree_path) / "made_in_the_shell.py").write_text("x = 1\n")
+    closed = asked("terminal", TerminalAction(command="ls")) or ""
+    assert "no spec yet" in closed and "made_in_the_shell.py" in closed
+    assert "the terminal is closed to you until it is written" in closed
+    assert asked("file_editor", look) is None
+
+    session_spec(service, root)
+
+    assert asked("file_editor", write) is None
+    assert asked("terminal", TerminalAction(command="ls")) is None
 
 
 async def test_an_ic_is_refused_what_it_handed_to_a_sub_team_and_a_manager_all(

@@ -119,18 +119,16 @@ agents:
   # Copy the `ic` and `manager` of a shipped type, and say what each is for.
   ic:
     title: IC
-    writes: true
-    tools: [read_team_context, raise_escalation, resolve_escalation, report,
-            write_spec, write_contracts, msg_manager, propose_teams, msg_team,
-            hand_over, stop_team, submit_review, review_team]
-    lead_tools: [read_team_context, report, review_team]
+    responsibilities: [writer, reviewer]
+    tools: [report, write_spec, write_contracts]
+    lead_tools: [report]
     text: |
       Your team analyses results. It runs no experiments.
   manager:
     title: Manager
-    tools: [read_team_context, raise_escalation, resolve_escalation, report,
-            msg_ic, approve_teams, decline_teams, prune_team]
-    lead_tools: [read_team_context, report, settle_teams]
+    responsibilities: [manager]
+    tools: [report]
+    lead_tools: [report]
 actions:
   submit_review: Submit one table and what it shows.
 review:
@@ -148,22 +146,71 @@ Every type names its members under `agents`. They need not be an IC and a Manage
 description: A lab that checks what its benches find.
 agents:
   bench:
-    writes: true
+    responsibilities: [writer]
     plural: benches
     text: Runs the experiments.
-    tools: [read_team_context, raise_escalation, report, write_spec,
-            submit_review, propose_teams, msg_team]
-    lead_tools: [read_team_context]
+    tools: [report, write_spec]
   referee:
+    responsibilities: [reviewer]
     text: Checks what the benches below found.
-    tools: [read_team_context, review_team]
-    lead_tools: [read_team_context, review_team]
   chair:
-    tools: [read_team_context, approve_teams, decline_teams]
-    lead_tools: [read_team_context, settle_teams]
+    responsibilities: [manager]
 ```
 
-A member is whatever the type names it, and what it may do is the tools it is given. The director finds whom to turn to by tool: submitted work goes to the member of the team above that has `review_team`, proposed sub-teams to the one that has `approve_teams`. `lead_tools` are what a member has where its team only reviews a session's work. A type is refused unless exactly one member `writes` (works in the team's folder), and `submit_review`, `review_team`, `propose_teams`, `approve_teams` and (among `lead_tools`) `settle_teams` are each held by exactly one member. A member's `title` is what the director calls it when it writes to the team's agents (its name when left out), its `plural` what it calls several of them (the title with an s when left out), and a member may be given a `protocol` text of its own, said after what the director says of how the org works. The names of the director's tools (`msg_ic`, `msg_manager`) and their descriptions do not change with the type. No type with its own members has been run with real agents yet.
+A member is whatever the type names it, and what it may do is what it is responsible for. A responsibility is a YAML file of its own: a name, the director's tools its holder has (`tools`, and `lead_tools` where its team only reviews a session's work), what its holder is permitted (`permissions.writes_in_folder`: it works in the team's folder), how many members of a team may hold it (`held_by`: `one` or `any`), and what its holder is told (`text`, `lead_text`). The director ships three, `writer`, `reviewer` and `manager`, in `director/orgs/responsibilities`; an org adds its own in the folder `responsibilities` beside `director.yaml`, where a file of the same name takes the place of a shipped one:
+
+```yaml
+# responsibilities/adviser.yaml
+description: Reads what the team does and says what it thinks.
+held_by: any
+tools: [read_team_context]
+```
+
+A member holds any number of them, and has every tool they bring. The tools a team's documents are written with (`report`, `write_spec`) are no part of a responsibility: the type says which documents its teams keep, and gives each tool to a member under `tools`. The director finds whom to turn to by tool: submitted work goes to the member of the team above that has `review_team`, proposed sub-teams to the one that has `approve_teams`. A type is refused unless exactly one member works in the team's folder and holds `submit_review`. A type whose teams may have sub-teams (one member has `propose_teams`) also gives `review_team`, `propose_teams`, `approve_teams` and (among `lead_tools`) `review_team` and `settle_teams` to exactly one member each. A type whose teams never have sub-teams may be one member that works alone:
+
+```yaml
+# responsibilities/alone.yaml
+description: Works in the team's folder and hands its work on.
+permissions:
+  writes_in_folder: true
+tools: [read_team_context, raise_escalation, submit_review]
+```
+
+```yaml
+# types/solo.yaml
+description: One scientist that runs an experiment.
+agents:
+  scientist:
+    responsibilities: [alone]
+```
+
+Its work is reviewed by the team above, as any team's is. The org's top team is of a type that reviews, since a session's work is reviewed there. One member may also hold every responsibility, and is then the team:
+
+```yaml
+# types/lead-alone.yaml
+description: One agent that works, reviews its sub-teams and decides on them.
+agents:
+  team-lead:
+    title: team lead
+    responsibilities: [writer, reviewer, manager]
+    tools: [report, write_spec, write_contracts]
+    lead_tools: [report]
+```
+
+The director still asks it to approve what it proposed itself ("Sent to your team lead"): nothing checks such a team's sub-teams but the team. A member's `title` is what the director calls it when it writes to the team's agents (its name when left out), its `plural` what it calls several of them (the title with an s when left out), and a member may be given a `protocol` text of its own, said after what the director says of how the org works. A member may name the agent profile it runs on (`sas_profile`), so that one member of a team runs on another model than the rest; a member that names none runs on what the member that works in the folder does. The names of the director's tools (`msg_ic`, `msg_manager`) and their descriptions do not change with the type.
+
+### Adding logic of your own
+
+What a YAML file cannot say is added from a Python module of yours, which the server imports when it starts (`--import-modules my_org`). Each of these takes effect by being called as the module is imported:
+
+| To add | Call | Then name it |
+|---|---|---|
+| A tool that does something of its own | `register_director_tool(ToolSpec(...))` (`director.tools`) | in a responsibility's or a member's `tools` |
+| A document that does more than hold a text | `register_protocol(name, DocumentProtocolBase subclass)` (`director.documents.registry`) | as the document's `protocol` |
+| A kind of org: who may write to whom, who may pass or read whose documents, and the types of team it ships (`types_folder`) | `register_org(OrgBase subclass)` (`director.org`) | as `org_kind` in `director.yaml` |
+| Where the teams' work and the org's records are kept | `register_coding_environment(name, make)` (`director.environment`) | in `OH_DIRECTOR_ENVIRONMENT` when the server starts |
+
+The director ships one coding environment, `git`. Another one implements `CodingEnvironment` whole: `Checkouts`, `Confinement`, `RecordStore` and `Remote`. It is the server's and not an org's setting, because an org's records are in it.
 
 Every type needs a `description`: the agents and the org page choose a type by it. A type file added while the server runs is found without a restart.
 

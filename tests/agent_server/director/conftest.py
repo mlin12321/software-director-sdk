@@ -51,6 +51,7 @@ from openhands.agent_server.director.models import (
     TeamEvent,
     Usage,
 )
+from openhands.agent_server.director.org import org_types_folders
 from openhands.agent_server.director.org_store import (
     OrgStore,
     division_lead_id,
@@ -59,12 +60,19 @@ from openhands.agent_server.director.org_store import (
     team_id_of,
     team_ref,
 )
-from openhands.agent_server.director.orgs import SHIPPED_DOCUMENTS, SHIPPED_TYPES
+from openhands.agent_server.director.orgs import (
+    SHIPPED_DOCUMENTS,
+    SHIPPED_RESPONSIBILITIES,
+)
 from openhands.agent_server.director.prompts import (
-    ROLE_TEXTS,
+    HAND_OVER_ROLE,
     in_words,
     org_protocol,
     role_block,
+)
+from openhands.agent_server.director.responsibilities import (
+    Responsibility,
+    load_responsibilities,
 )
 from openhands.agent_server.director.service import (
     DirectorService,
@@ -698,7 +706,23 @@ def launcher() -> FakeLauncher:
 
 
 DOCUMENTS = load_documents([SHIPPED_DOCUMENTS])
-SHIPPED = load_types(SHIPPED_TYPES, DIRECTOR_TOOL_NAMES, DOCUMENTS)
+RESPONSIBILITIES = load_responsibilities(
+    [SHIPPED_RESPONSIBILITIES], DIRECTOR_TOOL_NAMES
+)
+SHIPPED = load_types(
+    org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES
+)
+# What the shipped responsibilities tell their holders.
+MANAGER_ROLE = RESPONSIBILITIES["manager"].text
+DIVISION_LEAD_IC_ROLE = RESPONSIBILITIES["reviewer"].lead_text
+DIVISION_LEAD_MANAGER_ROLE = RESPONSIBILITIES["manager"].lead_text
+# The role texts, by whom a document's `rules` say something to.
+ROLE_TEXTS = {
+    "manager": MANAGER_ROLE,
+    "lead_reviewer": DIVISION_LEAD_IC_ROLE,
+    "lead_manager": DIVISION_LEAD_MANAGER_ROLE,
+    "hand_over": HAND_OVER_ROLE,
+}
 
 
 def shipped_type(node: OrgNodeInput) -> TeamTemplate:
@@ -708,7 +732,7 @@ def shipped_type(node: OrgNodeInput) -> TeamTemplate:
 
 def shipped_tools(member: str) -> tuple[str, ...]:
     """The tools a member of a team of the default type has."""
-    return tuple(SHIPPED[DEFAULT_TYPE].agents[member].tools)
+    return SHIPPED[DEFAULT_TYPE].agents[member].offered()
 
 
 def members_yaml(ic: str = "", manager: str = "") -> str:
@@ -751,6 +775,14 @@ async def started_with_server(
     return service
 
 
+def session_spec(service: DirectorService, place: SessionTeam) -> None:
+    """Have the session of ``place`` hold a spec for it where it has none,
+    as its IC writes one before it works."""
+    ref = team_ref(place).keeps("spec")
+    if not (service.documents.read(place.session, ref) or "").strip():
+        service.documents.write(place.session, ref, "Nothing settled yet.\n")
+
+
 def _contracts_before_proposing(service: DirectorService, conversation_id: str) -> None:
     try:
         place = agent_actions.caller_of(service, UUID(conversation_id)).node
@@ -763,6 +795,16 @@ def _contracts_before_proposing(service: DirectorService, conversation_id: str) 
         service.documents.write(place.session, ref, "Nothing to keep yet.\n")
 
 
+def _spec_before_work(service: DirectorService, conversation_id: str) -> None:
+    try:
+        place = agent_actions.caller_of(service, UUID(conversation_id)).node
+    except Exception:  # noqa: BLE001  the call itself is refused for this
+        return
+    if "spec" not in service.team_types.type_of(place).documents:
+        return
+    session_spec(service, place)
+
+
 async def use(
     service: DirectorService,
     conversation_id: str | None,
@@ -771,11 +813,14 @@ async def use(
 ) -> DirectorObservation:
     """Call ``tool`` as the agent of ``conversation_id`` does: off the loop.
 
-    A team that proposes sub-teams is given contracts first where it has
-    none, as its IC writes them before it proposes; a test of what happens
-    without them calls the tool with ``call_tool``.
+    A team that proposes sub-teams or submits its work is given a spec
+    first where it has none, and one that proposes also contracts, as its
+    IC writes them before; a test of what happens without them calls the
+    tool with ``call_tool``.
     """
     assert conversation_id is not None
+    if tool.name in ("propose_teams", "submit_review"):
+        _spec_before_work(service, conversation_id)
     if tool.name == "propose_teams":
         _contracts_before_proposing(service, conversation_id)
     state = cast(ConversationState, SimpleNamespace(id=UUID(conversation_id)))
@@ -1046,7 +1091,12 @@ def reject(node_id: str = "services.api") -> Any:
 
 
 def accept(node_id: str = "services.api", needed_above: str = "") -> Any:
-    return ReviewTeamAction(team=node_id, decision="accept", needed_above=needed_above)
+    return ReviewTeamAction(
+        team=node_id,
+        decision="accept",
+        checked="The task: done in the diff.",
+        needed_above=needed_above,
+    )
 
 
 async def split_api(service: DirectorService) -> None:
@@ -1337,7 +1387,14 @@ def server_config(repo_dir: Path, **config) -> Config:
 def attempt(
     service: DirectorService, conversation_id: str | None, tool: str, action: Action
 ) -> str | None:
-    """What the director says to an agent that is about to use ``tool``."""
+    """What the director says to an agent that is about to use ``tool``.
+
+    Its team is given a spec first where it has none, as its IC writes one
+    before it works; a test of what happens without one asks
+    ``guard_action`` itself.
+    """
+    if conversation_id:
+        _spec_before_work(service, conversation_id)
     event = cast(ActionEvent, SimpleNamespace(tool_name=tool, action=action))
     return service.confinement.guard_action(UUID(conversation_id or ""), event)
 
@@ -1373,33 +1430,60 @@ async def service(repo: Path, launcher: FakeLauncher) -> AsyncIterator[DirectorS
 
 
 # A type whose members have names of their own, and whose reviewer is not
-# the one that writes.
+# the one that writes. What its bench is responsible for is the lab's own;
+# its referee and its chair are responsible for what the director ships.
 BENCH = [
     "read_team_context",
     "raise_escalation",
-    "report",
-    "write_spec",
     "submit_review",
     "propose_teams",
     "msg_team",
+    "report",
+    "write_spec",
 ]
-LAB = f"""\
+LAB_RESPONSIBILITIES = {
+    "bench": f"""\
+description: Runs the experiments in the lab's folder.
+permissions:
+  writes_in_folder: true
+tools: [{", ".join(BENCH[:-2])}]
+lead_tools: [read_team_context]
+""",
+}
+LAB = """\
 description: A lab.
 agents:
   bench:
-    writes: true
+    responsibilities: [bench]
     plural: benches
     text: Runs the experiments.
-    tools: [{", ".join(BENCH)}]
-    lead_tools: [read_team_context]
+    tools: [report, write_spec]
   referee:
+    responsibilities: [reviewer]
     text: Checks what the benches below found.
-    tools: [read_team_context, review_team]
-    lead_tools: [read_team_context, review_team]
+    tools: [read_team_context]
   chair:
-    tools: [read_team_context, approve_teams, decline_teams]
-    lead_tools: [read_team_context, settle_teams]
+    responsibilities: [manager]
 """
+
+
+def write_lab(folder: Path, lab: str = LAB) -> None:
+    """Put the lab type, and what its members are responsible for, in the
+    folder of an org's ``director.yaml``."""
+    for kind in ("types", "responsibilities"):
+        (folder / kind).mkdir(parents=True, exist_ok=True)
+    (folder / "types" / "lab.yaml").write_text(lab)
+    for name, text in LAB_RESPONSIBILITIES.items():
+        (folder / "responsibilities" / f"{name}.yaml").write_text(text)
+
+
+def lab_responsibilities(folder: Path) -> dict[str, Responsibility]:
+    """The shipped responsibilities and the lab's own, read from files
+    written into ``folder``."""
+    write_lab(folder)
+    return load_responsibilities(
+        [SHIPPED_RESPONSIBILITIES, folder / "responsibilities"], DIRECTOR_TOOL_NAMES
+    )
 
 
 def shipped(text: str) -> str:
@@ -1410,6 +1494,7 @@ def shipped(text: str) -> str:
         if text is role:
             return role_block(
                 whom,
+                role,
                 names,
                 [
                     DOCUMENTS[name].rules_by_member

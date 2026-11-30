@@ -54,8 +54,12 @@ def _a_type_that_keeps_nothing() -> str:
     kept, _, rest = shipped.partition("documents:\n")
     actions = rest[rest.index("actions:\n") :]
     bare = kept.replace("name: software-engineer", "name: bare", 1) + actions
+    # The members keep what they are responsible for, and lose the tools
+    # the documents are written with.
     for tool in ("report", "write_spec", "write_contracts"):
         bare = bare.replace(f"            - {tool}\n", "")
+    for emptied in ("tools", "lead_tools"):
+        bare = bare.replace(f"        {emptied}:\n", "")
     return bare
 
 

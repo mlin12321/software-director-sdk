@@ -414,6 +414,19 @@ class SessionMergeService:
         review = self.org().place(top.parent_id or "")
         return review if review is not None and is_division_lead(review) else None
 
+    def _settles_teams(self, top: SessionTeam) -> str:
+        """The member of a session's Division Lead place that settles what
+        its work makes of the org's teams, by the name its type gives."""
+        return self.team_types.team(self._review_of(top) or top).manager
+
+    def _tell_who_settles(
+        self, review: SessionTeam, items: Sequence[MergeItem], text: str
+    ) -> None:
+        """Tell the members of a session's Division Lead place that settle
+        ``items``: each item names its own."""
+        for member in dict.fromkeys(item.gate for item in items):
+            self.team_messaging.tell(review.id, member, text, division_lead=True)
+
     def merge_of(self, top: SessionTeam) -> Merge | None:
         review = self._review_of(top)
         return review.merge if review else None
@@ -459,6 +472,7 @@ class SessionMergeService:
         home_id: str,
         team_id: str,
         before: Mapping[str, MergeItem],
+        gate: str,
     ) -> list[MergeItem]:
         """What a lost team wrote of the documents that wait with the
         teams, to wait with the sub-team that would go under ``home_id``:
@@ -468,6 +482,7 @@ class SessionMergeService:
             before: What waited of them when this was last worked out, by
                 document. The lost team's own record may have landed
                 since, and then this is where its text is kept.
+            gate: The member that settles them.
         """
         home = self.org().team(home_id)
         if home is None:
@@ -495,7 +510,8 @@ class SessionMergeService:
                     kind="document",
                     document=name,
                     key=path,
-                    gate="manager",
+                    gate=gate,
+                    settled_with_teams=True,
                     session=both,
                     org=org,
                     with_team=team_id,
@@ -558,6 +574,7 @@ class SessionMergeService:
             whose place in the org is gone, by document and directory.
         """
         store = self.org()
+        gate = self._settles_teams(top)
         items: list[MergeItem] = []
         coming: dict[tuple[str, str], MergeItem] = {}
         came: dict[str, dict[str, MergeItem]] = {}
@@ -578,14 +595,15 @@ class SessionMergeService:
             ):
                 moved_to = self.session_records.home_of(top, place.boundary.path)
                 for agreed in self._documents_coming_with(
-                    above, moved_to, clash.team, came.get(clash.team, {})
+                    above, moved_to, clash.team, came.get(clash.team, {}), gate
                 ):
                     coming.setdefault((agreed.document, agreed.key), agreed)
             items.append(
                 MergeItem(
                     kind="team",
                     key=clash.team,
-                    gate="manager",
+                    gate=gate,
+                    settled_with_teams=True,
                     title=known.title if known else "",
                     session=_in_words(clash.session),
                     org=_in_words(clash.org),
@@ -616,7 +634,8 @@ class SessionMergeService:
                         kind="document",
                         document=name,
                         key=path,
-                        gate="manager",
+                        gate=self._settles_teams(top),
+                        settled_with_teams=True,
                         session=text or "",
                         org=has or "",
                     )
@@ -643,7 +662,11 @@ class SessionMergeService:
                 merge = merge.model_copy(
                     update={
                         "items": [
-                            *(item for item in merge.items if item.gate == "ic"),
+                            *(
+                                item
+                                for item in merge.items
+                                if not item.settled_with_teams
+                            ),
                             *items,
                         ],
                         "org_queued": False,
@@ -662,7 +685,7 @@ class SessionMergeService:
         """Ask the Manager of a session's Division Lead place to
         settle what waits there, once for each state of it."""
         review = self._review_of(top)
-        waiting = [item for item in merge.items if item.gate == "manager"]
+        waiting = [item for item in merge.items if item.settled_with_teams]
         mark = hashlib.sha256(
             json.dumps([_same(item) for item in waiting if item.use is None]).encode()
         ).hexdigest()
@@ -678,8 +701,9 @@ class SessionMergeService:
                 }
             ),
         )
-        self.team_messaging.tell_manager(
-            review.id,
+        self._tell_who_settles(
+            review,
+            [item for item in waiting if item.use is None],
             merge_request(
                 top,
                 self.org().session_title(top),
@@ -687,7 +711,6 @@ class SessionMergeService:
                 merge.code_landed,
                 names=self.team_types.team(top).names,
             ),
-            division_lead=True,
         )
 
     def check_managers(self) -> None:
@@ -706,7 +729,7 @@ class SessionMergeService:
             review = self._review_of(top) if top else None
             if top is None or merge is None or review is None or not merge.asked_at:
                 return
-            waiting = [item for item in merge.items if item.gate == "manager"]
+            waiting = [item for item in merge.items if item.settled_with_teams]
             if all(item.use for item in waiting):
                 return
             now = self.org_state.clock()
@@ -719,8 +742,9 @@ class SessionMergeService:
                         update={"reminded": True, "asked_at": now.isoformat()}
                     ),
                 )
-                self.team_messaging.tell_manager(
-                    review.id,
+                self._tell_who_settles(
+                    review,
+                    [item for item in waiting if item.use is None],
                     "This still waits for you, and with it what every session "
                     "that submitted later made of its teams.\n\n"
                     + merge_request(
@@ -730,7 +754,6 @@ class SessionMergeService:
                         merge.code_landed,
                         names=self.team_types.team(top).names,
                     ),
-                    division_lead=True,
                 )
                 return
             if not merge.code_landed or any(e.id == ORG_WAITS for e in top.escalations):
@@ -760,6 +783,7 @@ class SessionMergeService:
     def settle_teams(
         self,
         review_id: str,
+        member: str,
         teams: list[TeamChoice],
         note: str,
         choices: Sequence[DocumentChoice] = (),
@@ -773,6 +797,10 @@ class SessionMergeService:
         session's holds unless ``choices`` says otherwise. Nothing is the
         org's by this alone: it lands when the session's code is accepted
         and it is its turn. Safe from any thread.
+
+        Args:
+            member: The member of the place that settles: only what names
+                it as its gate waits for it.
 
         Raises:
             Conflict: Nothing waits there, or it changed since the Manager
@@ -789,7 +817,7 @@ class SessionMergeService:
             waiting = [
                 item
                 for item in (merge.items if merge else [])
-                if item.gate == "manager"
+                if item.settled_with_teams and item.gate == member
             ]
             if merge is None or session is None or merge.org_queued or not waiting:
                 raise Conflict("Nothing of a session waits for you to settle")
@@ -799,8 +827,10 @@ class SessionMergeService:
             for choice in teams:
                 self._check_placement(top, choice)
             chosen = self._document_choices(waiting, choices)
-            others = [item for item in merge.items if item.gate == "ic"]
-            _, now = self._manager_items(top, merge.items)
+            others = [item for item in merge.items if item not in waiting]
+            _, found = self._manager_items(top, merge.items)
+            now = [item for item in found if item.gate == member]
+            others += [item for item in found if item.gate != member]
             if {_same(item) for item in now} != {_same(item) for item in waiting}:
                 # What it decided on is not what the org has any more.
                 shown = merge.model_copy(update={"items": [*others, *now]})
@@ -1067,7 +1097,7 @@ class SessionMergeService:
             merge.model_copy(
                 update={
                     "code_landed": True,
-                    "items": [i for i in merge.items if i.gate == "manager"],
+                    "items": [i for i in merge.items if i.settled_with_teams],
                 }
             ),
         )
@@ -1320,23 +1350,26 @@ class SessionMergeService:
                 return
             self._keep_merge(top, None)
             decided = [
-                item for item in merge.items if item.gate == "manager" and item.use
+                item for item in merge.items if item.settled_with_teams and item.use
             ]
             if decided:
                 # They hold again for whatever is unchanged when it comes back.
                 self.org_state.run_state().mark(
                     DECIDED, top.id, _ITEMS.dump_json(decided).decode()
                 )
-            if merge.asked and any(
-                item.gate == "manager" and item.use is None for item in merge.items
-            ):
-                self.team_messaging.tell_manager(
-                    review.id,
+            undecided = [
+                item
+                for item in merge.items
+                if item.settled_with_teams and item.use is None
+            ]
+            if merge.asked and undecided:
+                self._tell_who_settles(
+                    review,
+                    undecided,
                     f"The work of {top.title!r} was sent back to its team. "
                     "What waited of it for you waits no longer. What you "
                     "decided of it holds again for whatever is unchanged "
                     "when it is submitted again.",
-                    division_lead=True,
                 )
         self.org_turn()
 
@@ -1367,16 +1400,21 @@ class SessionMergeService:
             if merge is None:
                 return
             laid_out = self.confinement.merge_checkout(top.id)
+            review = self._review_of(top) or top
             listed = {item.key for item in (meets.items if meets else [])}
             items = [
                 *(meets.items if meets else []),
                 # The files of a merge that is laid out for the reviewer.
                 *(
-                    MergeItem(kind="code", key=path, gate="ic")
+                    MergeItem(
+                        kind="code",
+                        key=path,
+                        gate=self.team_types.team(review).reviewer,
+                    )
                     for path in (laid_out.files if laid_out else [])
                     if path not in listed
                 ),
-                *(item for item in merge.items if item.gate == "manager"),
+                *(item for item in merge.items if item.settled_with_teams),
             ]
             if items != merge.items:
                 self._keep_merge(top, merge.model_copy(update={"items": items}))

@@ -5,26 +5,16 @@ name: researcher
 description: Owns one research direction and reports what the evidence shows.
 agents:
     ic:
-        writes: true
         title: IC
+        responsibilities:
+            - writer
+            - reviewer
         tools:
-            - read_team_context
-            - raise_escalation
-            - resolve_escalation
             - report
             - write_spec
             - write_contracts
-            - msg_manager
-            - propose_teams
-            - msg_team
-            - hand_over
-            - stop_team
-            - submit_review
-            - review_team
         lead_tools:
-            - read_team_context
             - report
-            - review_team
         text: |
             Your team owns one research direction: a question or a hypothesis, stated
             in your task. Your job is to find out what is true of it, not to show
@@ -51,19 +41,12 @@ agents:
             established.
     manager:
         title: Manager
+        responsibilities:
+            - manager
         tools:
-            - read_team_context
-            - raise_escalation
-            - resolve_escalation
             - report
-            - msg_ic
-            - approve_teams
-            - decline_teams
-            - prune_team
         lead_tools:
-            - read_team_context
             - report
-            - settle_teams
         text: |
             Approve a proposal if each sub-team is one direction of its own, the
             directions are different enough that one team's result would not make
@@ -82,6 +65,9 @@ documents:
     report: Dead ends and why; decisions about method; what you would try next.
 actions:
     propose_teams: >-
+        A sub-team is for owning a part of the work over time: its own
+        folder, its spec, its review. Work you hand off and take back within
+        one task (a survey, a look-up, a check) is not a reason for a team.
         Split by hypothesis, one direction for each team. State each direction
         loosely enough that its team chooses its own experiments. Say in the
         contracts what each team covers and what all of them build on (the

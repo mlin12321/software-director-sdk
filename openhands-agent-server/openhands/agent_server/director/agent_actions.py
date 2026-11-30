@@ -137,6 +137,20 @@ def _writes(service: DirectorService, caller: Caller, what: str) -> None:
         )
 
 
+def _started_on(service: DirectorService, node: SessionTeam) -> None:
+    """Refuse a writer that goes on while a document its team needs before
+    it works is not written.
+
+    Raises:
+        Invalid: With the document to write and the tool for it.
+    """
+    missing = service.org_settings.team_documents().missing_before_work(
+        service.team_types.reader_of(node)
+    )
+    if missing:
+        raise Invalid(missing)
+
+
 def node_context(service: DirectorService, caller: Caller) -> str:
     """Who the agent is and everything of the org that concerns its team."""
     context = service.team_context.context_of(caller.node, caller.role, in_full=True)
@@ -226,16 +240,19 @@ def _checked(
         # A type may name the profile its teams run on. The proposal's own
         # choice holds over it. It need not be among the profiles an IC
         # may choose: whoever runs the server wrote the type.
-        if not child.agent_profile and kind.sas_profile:
-            if not service.org_run.profile_exists(kind.sas_profile):
+        # A member may run on a profile of its own, whatever the team does.
+        for profile in kind.profiles:
+            if not service.org_run.profile_exists(profile):
                 raise Invalid(
                     f"Sub-team {child.title!r} cannot be of the type "
                     f"{kind.name!r}: that type runs on the agent profile "
-                    f"{kind.sas_profile!r}, and this server has none of that "
+                    f"{profile!r}, and this server has none of that "
                     "name. Choose another type, or raise it with "
                     "raise_escalation."
                 )
-            child = child.model_copy(update={"agent_profile": kind.sas_profile})
+        of_type = kind.profile_of(kind.writer)
+        if not child.agent_profile and of_type:
+            child = child.model_copy(update={"agent_profile": of_type})
         children.append(child)
     proposed = proposed._replace(children=children)
     split = normalize_split(store, place, proposed.children, proposed.keep)
@@ -305,6 +322,7 @@ def propose_teams(
         raise Conflict(
             f"The sub-teams your {names.manager} approved are still being set up"
         )
+    _started_on(service, node)
     service.org_settings.team_documents().before_sub_teams_are_proposed(
         service.team_types.reader_of(node)
     )
@@ -353,6 +371,29 @@ def propose_teams(
         f"Sent to your {names.manager}. Nothing is set up until it approves; you "
         "will hear either way."
     )
+
+
+def msg_member(service: DirectorService, caller: Caller, member: str, text: str) -> str:
+    """Send a message to another member of the caller's own team, named as
+    its type names it or as it is called."""
+    _has(service, caller, "msg_member", "message a member of its team")
+    node = caller.node
+    team = service.team_types.team(node)
+    text = text.strip()
+    if not text:
+        raise Invalid("A message cannot be empty")
+    asked = member.strip().lower()
+    others = [name for name in team.members if name != caller.role]
+    found = next(
+        (name for name in others if asked in (name, team.title(name).lower())), None
+    )
+    if found is None:
+        raise Invalid(
+            f"{member.strip()!r} is no other member of your team. The others: "
+            f"{', '.join(team.title(name) for name in others) or 'none'}"
+        )
+    service.team_messaging.send_msg(node.id, caller.role, node.id, found, text)
+    return f"Sent to your {team.title(found)}."
 
 
 def msg_ic(service: DirectorService, caller: Caller, text: str, team: str) -> str:
@@ -593,6 +634,7 @@ def submit_review(service: DirectorService, caller: Caller, summary: str) -> str
         raise Conflict("Your team's work already waits for its review")
     if node.parent_id is None:
         raise Conflict("A session's work is reviewed from here; nothing is submitted")
+    _started_on(service, node)
     unfinished = [
         team
         for team in store.below(node.id)
@@ -687,12 +729,15 @@ def review_team(
     needed_above: str,
     reconciled: str = "",
     choices: Sequence[DocumentChoice] = (),
+    checked: str = "",
 ) -> str:
     """Accept the work a team directly below submitted, or send it back.
 
     Args:
         choices: For the documents the work and the org each made
             something else of: which holds.
+        checked: What the work was asked to do and where the reviewer
+            found each done. Work is not accepted without it.
     """
     _has(service, caller, "review_team", "review the work of a team")
     team = _team_named(service, caller, place_id)
@@ -706,6 +751,12 @@ def review_team(
             raise Invalid("Say what must change before you can accept the work")
         service.reviews.request_changes(place_id, findings)
         return f"Sent back to {team.title!r} with what must change."
+    if not checked.strip():
+        raise Invalid(
+            "Say in `checked` what the work was asked to do, from the task or "
+            "request and every file it names, and where in the diff you found "
+            "each done. Reject the work if something asked for is missing."
+        )
     chosen = service.session_merges.document_choices(place_id, choices)
     service.reviews.check_accept(place_id, reconciled.strip())
     service.reviews.accept_review(
@@ -732,6 +783,7 @@ def settle_teams(
     _has(service, caller, "settle_teams", "settle the sub-teams of a session")
     return service.session_merges.settle_teams(
         caller.node.id,
+        caller.role,
         [
             choice.model_copy(
                 update={

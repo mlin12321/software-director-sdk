@@ -149,6 +149,7 @@ class Starts:
                 org=lambda: self.store,
                 team_types=self.team_types,
                 run_state=self.org_state.run_state,
+                missing_before_work=lambda team: None,
             ),
             team_types=self.team_types,
             team_documents=lambda: TeamDocuments(

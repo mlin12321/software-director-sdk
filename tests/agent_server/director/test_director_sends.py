@@ -8,9 +8,8 @@ import pytest
 from openhands.agent_server.director.documents.store import DocumentRef, TeamRef
 from openhands.agent_server.director.documents.tree import TeamTree
 from openhands.agent_server.director.models import DirectorSettingsUpdate
-from openhands.agent_server.director.org import OrgBase, TeamMember
+from openhands.agent_server.director.org import OrgBase, TeamMember, register_org
 from openhands.agent_server.director.org_store import team_ref
-from openhands.agent_server.director.orgs import ORG_KINDS
 from openhands.agent_server.director.orgs.top_down import TopDownOrg
 from openhands.agent_server.director.service import DirectorService
 from openhands.agent_server.director.tools.remote import call_tool
@@ -158,7 +157,7 @@ async def test_the_kind_of_an_org_may_refuse_a_message(
     service = await started(repo, launcher)
     await split_root(service)
     root, api = node(service, "root"), node(service, API)
-    monkeypatch.setitem(ORG_KINDS, "silent", _Silent)
+    register_org(_Silent)
     service.org_settings.update_settings(DirectorSettingsUpdate(org_kind="silent"))
 
     service.team_messaging.send_msg(root.id, "manager", root.id, "ic", "Go on.")
@@ -167,7 +166,7 @@ async def test_the_kind_of_an_org_may_refuse_a_message(
     await service.aclose()
 
 
-SENDS = "            - msg_team\n            - send_document\n"
+SENDS = "            - write_spec\n            - send_document\n"
 
 
 async def test_a_type_gives_the_tool_a_document_is_passed_with(
@@ -182,7 +181,7 @@ async def test_a_type_gives_the_tool_a_document_is_passed_with(
     config.write_text("")
     (config.parent / "types" / "sender.yaml").write_text(
         shipped.replace("name: software-engineer", "name: sender", 1).replace(
-            "            - msg_team\n", SENDS, 1
+            "            - write_spec\n", SENDS, 1
         )
     )
     service = await an_org(repo, launcher, config, agent_type="sender")

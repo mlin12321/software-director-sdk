@@ -7,7 +7,6 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from pathlib import Path
 from uuid import uuid4
 
 from pydantic import TypeAdapter
@@ -18,6 +17,7 @@ from openhands.agent_server.director.models import (
     Report,
     RoutedRequest,
     TeamEvent,
+    ThreadEnd,
     ThreadMessage,
 )
 from openhands.agent_server.director.run_state import (
@@ -37,10 +37,26 @@ _EVENTS = TypeAdapter(list[TeamEvent])
 _MESSAGES = TypeAdapter(list[ThreadMessage])
 
 
-def thread_name(writer_node_id: str, ic_node_id: str, ic_to_ic: bool) -> str:
-    """What names the messages of one agent to another."""
-    kind = ".threads-ic" if ic_to_ic else ".threads"
-    return f"{kind}/{writer_node_id}/{ic_node_id}.json"
+_THREADS = ".threads"
+
+
+def thread_name(first: ThreadEnd, second: ThreadEnd) -> str:
+    """What names the messages between two agents. Two members of one team
+    are named in either order; of two teams, the one above comes first."""
+    if first.node_id == second.node_id and second.member < first.member:
+        first, second = second, first
+    return (
+        f"{_THREADS}/{first.node_id}/{first.member}"
+        f"/{second.node_id}/{second.member}.json"
+    )
+
+
+def thread_ends(name: str) -> tuple[ThreadEnd, ThreadEnd]:
+    """The two agents whose messages ``name`` names (:func:`thread_name`)."""
+    _, above, first, below, second = name.removesuffix(".json").split("/")
+    return ThreadEnd(node_id=above, member=first), ThreadEnd(
+        node_id=below, member=second
+    )
 
 
 @dataclass
@@ -153,6 +169,18 @@ class SessionDraftService:
         kept = self.run_state().marked(THREADS).get(name)
         return _MESSAGES.validate_json(kept) if kept else []
 
+    def threads_at(
+        self, place_id: str
+    ) -> list[tuple[ThreadEnd, ThreadEnd, list[ThreadMessage]]]:
+        """Every thread an agent at a place takes part in: its two agents
+        and what was written, oldest first."""
+        kept = sorted(self.run_state().marked(THREADS).items())
+        return [
+            (first, second, _MESSAGES.validate_json(raw))
+            for (first, second), raw in ((thread_ends(name), raw) for name, raw in kept)
+            if place_id in (first.node_id, second.node_id)
+        ]
+
     def keep_message(self, name: str, message: ThreadMessage) -> None:
         with self._keeping:
             messages = [*self.thread(name), message]
@@ -165,7 +193,7 @@ class SessionDraftService:
         taken = [
             FormerThread(file=name, messages=_MESSAGES.validate_json(raw))
             for name, raw in run.marked(THREADS).items()
-            if place_id in (Path(name).parent.name, Path(name).stem)
+            if place_id in {end.node_id for end in thread_ends(name)}
         ]
         for thread in taken:
             run.unmark(THREADS, thread.file)

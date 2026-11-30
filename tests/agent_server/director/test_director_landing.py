@@ -28,10 +28,6 @@ from openhands.agent_server.director.org_store import (
     team_id_of,
     team_ref,
 )
-from openhands.agent_server.director.prompts import (
-    DIVISION_LEAD_IC_ROLE,
-    DIVISION_LEAD_MANAGER_ROLE,
-)
 from openhands.agent_server.director.routing import USAGE_ID
 from openhands.agent_server.director.run_state import SESSION
 from openhands.agent_server.director.service import DirectorService
@@ -49,6 +45,8 @@ from openhands.agent_server.director.tools.definition import (
 from openhands.sdk.conversation.state import ConversationExecutionStatus
 from openhands.sdk.errors import NotFound, OperationFailed
 from tests.agent_server.director.conftest import (
+    DIVISION_LEAD_IC_ROLE,
+    DIVISION_LEAD_MANAGER_ROLE,
     DONE,
     FINDING,
     JOBS,
@@ -90,6 +88,16 @@ from tests.agent_server.director.document_tools import (
     WriteSpecTool,
     report,
 )
+
+
+def seen_and_accepted(top: str) -> ReviewTeamAction:
+    """An accept that says the reviewer has seen what it was shown."""
+    return ReviewTeamAction(
+        team=top,
+        decision="accept",
+        checked="The task: done in the diff.",
+        reconciled="Its spec is left as an old one.",
+    )
 
 
 async def test_the_org_has_a_sessions_sub_teams_once_its_work_is_accepted(
@@ -434,12 +442,18 @@ async def test_work_is_accepted_and_a_team_the_org_lost_meanwhile_stays_gone(
     service.org_load.org.remove("services.api")
 
     await use(service, conversation, SubmitReviewTool, DONE)
-    session_accepted = await use(
+    shown = await use(
         service, division_lead_ic(service, top), ReviewTeamTool, accept(top)
     )
+    # A team writes its spec before it works, so the one thing the reviewer
+    # is shown is that spec, written for a team the org no longer has.
+    assert "It wrote a spec for 'API', a team the org no longer has" in shown.text
+    session_accepted = await use(
+        service, division_lead_ic(service, top), ReviewTeamTool, seen_and_accepted(top)
+    )
 
-    # The session set up no teams of its own, so nothing is asked and the
-    # team stays gone; its code is merged all the same.
+    # The session set up no teams of its own, so nothing is asked of the
+    # teams and the team stays gone; its code is merged all the same.
     assert "Accepting the work of 'API'" in session_accepted.text
     assert service.org_load.org.team("services.api") is None
     place = service.org_load.org.place(top)
@@ -565,7 +579,17 @@ async def test_a_team_set_up_under_one_the_org_lost_goes_under_the_nearest_team(
     session_contracts(service, api_place(service, top), IDEMPOTENT)
     service.org_load.org.remove("services.api")
 
-    answer = await session_accepted(service, top, conversation)
+    shown = await session_accepted(service, top, conversation)
+    assert "It wrote a spec for 'API', a team the org no longer has" in shown
+    answer = (
+        await use(
+            service,
+            division_lead_ic(service, top),
+            ReviewTeamTool,
+            seen_and_accepted(top),
+        )
+    ).text
+    await service.work_queue.settled()
 
     assert "Accepting the work of 'API'" in answer
     assert service.org_load.org.team("services.api") is None
@@ -671,7 +695,7 @@ async def test_contracts_both_changed_wait_for_the_manager_above(
     assert [
         (item.kind, item.document, item.key)
         for item in merge.items
-        if item.gate == "manager"
+        if item.settled_with_teams
     ] == [("document", "contracts", "services/api")]
     # Its Division Lead IC judged the code by the contracts it was written to.
     request = [
@@ -757,7 +781,12 @@ async def test_what_a_reviewer_reconciled_holds_only_for_what_it_was_shown(
     )
     service.org_load.team_memory.write("services/api", "spec.md", "# Orders")
     await use(service, conversation, SubmitReviewTool, DONE)
-    decided = ReviewTeamAction(team=top, decision="accept", reconciled="Refunds.")
+    decided = ReviewTeamAction(
+        team=top,
+        decision="accept",
+        checked="The task: done in the diff.",
+        reconciled="Refunds.",
+    )
 
     # Saying it is reconciled before being shown anything settles nothing.
     unseen = await use(service, division_lead_ic(service, top), ReviewTeamTool, decided)
@@ -1188,6 +1217,7 @@ async def test_a_reviewer_writes_the_spec_that_holds(service: DirectorService):
         return ReviewTeamAction(
             team=top,
             decision="accept",
+            checked="The task: done in the diff.",
             reconciled="Both.",
             merge_choices=[
                 DocumentChoice.model_validate(
@@ -1266,6 +1296,7 @@ async def test_a_reviewer_keeps_the_orgs_spec(service: DirectorService):
         ReviewTeamAction(
             team=top,
             decision="accept",
+            checked="The task: done in the diff.",
             reconciled="Theirs.",
             merge_choices=[
                 DocumentChoice(document="spec", folder="services/api", use="org")
@@ -1366,6 +1397,7 @@ async def test_a_spec_written_for_a_team_the_org_lost_is_left_to_the_team_that_h
         ReviewTeamAction(
             team=top,
             decision="accept",
+            checked="The task: done in the diff.",
             reconciled="Kept what holds.",
             merge_choices=[
                 DocumentChoice(
@@ -1578,7 +1610,12 @@ async def test_work_that_waited_for_the_human_is_merged_as_its_reviewer_decided(
         service,
         division_lead_ic(service),
         ReviewTeamTool,
-        ReviewTeamAction(team=top.id, decision="accept", merge_choices=[decided]),
+        ReviewTeamAction(
+            team=top.id,
+            decision="accept",
+            checked="The task: done in the diff.",
+            merge_choices=[decided],
+        ),
     )
     assert [e.id for e in node(service, "root").escalations] == [MERGE_WAITS]
     run_git(repo, "checkout", "--", "app.py")

@@ -38,10 +38,17 @@ from openhands.agent_server.director.scope import (
     Scope,
     named_paths,
     searched_folder,
+    written_paths,
 )
 from openhands.agent_server.director.service.team_type_service import (
     TeamTypeService,
 )
+from openhands.agent_server.director.sub_agents import (
+    SIDE_BY_SIDE,
+    held_tools,
+    starts_agents,
+)
+from openhands.sdk.agent import ACPAgent
 from openhands.sdk.agent.base import AgentBase
 from openhands.sdk.errors import NotFound
 from openhands.sdk.event import ActionEvent
@@ -50,15 +57,18 @@ from openhands.sdk.logger import get_logger
 
 logger = get_logger(__name__)
 
-# Tools that start agents nothing holds to the team's folder. An org's
-# agent hands work on by proposing sub-teams.
-_SUB_AGENT_TOOLS = (
-    "task_tool_set",
-    "task",
+# Tools that start agents nothing holds to the team's folder: a workflow
+# is a script of the agent's that runs in the server's own process. The
+# `task` tool stays, with the agents it starts held as the agent itself.
+_UNHELD_TOOLS = (
     "delegate",
     "workflow_tool_set",
     "workflow",
 )
+# The tool an agent changes files with that names none of them.
+_SHELL_TOOL = "terminal"
+# How many changed files a refusal names.
+_NAMED_CHANGES = 3
 # In the repository's git directory: the merges reviewers finish.
 _MERGING_DIR = "director-merging"
 # Set by the server's entry point to the address it is bound to.
@@ -101,6 +111,9 @@ class AgentConfinementService:
     """What a team's type says of who writes and who reviews."""
     run_state: Callable[[], RunState]
     """Where the merges reviewers finish are kept."""
+    missing_before_work: Callable[[SessionTeam], str | None]
+    """What a team's writer is told while a document its team needs before
+    it works is not written (:meth:`TeamDocuments.missing_before_work`)."""
     _bwrap: str | None = field(default=None, init=False)
     _tool_key: bytes | None = field(default=None, init=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False)
@@ -200,7 +213,10 @@ class AgentConfinementService:
         """
         store = self.org()
         children = store.below(place.id)
-        kind = self.team_types.type_of(place)
+        # What it may write follows from what its responsibilities permit
+        # it, not from which member it is; how it is held to that is the
+        # environment's (`Confinement`).
+        permitted = self.team_types.type_of(place).permits(role)
         reviewer = self.team_types.team(place).reviewer
         # A team that has not started holds no one out of its directory:
         # the IC above may finish what it has there.
@@ -223,7 +239,7 @@ class AgentConfinementService:
             started,
             # A hand-over conversation is no agent of the place.
             checkout="" if hand_over else place.worktree_path,
-            edits=role == kind.writer,
+            edits=permitted.writes_in_folder,
         )
         repo_checkout = self.environment.checkouts.root_of(str(self.repo_dir()))
         return replace(
@@ -231,7 +247,7 @@ class AgentConfinementService:
             # It writes in its boundary from its main conversation alone;
             # at a Division Lead place it only reviews, in the human's own
             # checkout.
-            writes=role == kind.writer
+            writes=permitted.writes_in_folder
             and hand_over is None
             and not is_division_lead(place),
             aside=hand_over is not None,
@@ -308,37 +324,94 @@ class AgentConfinementService:
         self, conversation_id: str, offered: Sequence[str]
     ) -> Callable[[AgentBase], AgentBase]:
         """What is changed on an agent as its conversation starts: of the
-        director's tools it gets the ones in ``offered``, and the tools
-        that start agents nothing holds are taken from it."""
-        return self._confinement().adapter(
+        director's tools it gets the ones in ``offered``, the tools that
+        start agents nothing holds are taken from it, and the agents its
+        `task` tool starts are held as the agent itself."""
+        adapt = self._confinement().adapter(
             conversation_id,
             offered,
             known=self.team_types.tool_names,
-            never=_SUB_AGENT_TOOLS,
+            never=_UNHELD_TOOLS,
         )
+
+        def held(agent: AgentBase) -> AgentBase:
+            agent = adapt(agent)
+            if isinstance(agent, ACPAgent) or not any(
+                starts_agents(tool) for tool in agent.tools
+            ):
+                return agent
+            return agent.model_copy(
+                update={
+                    # An agent derived from another carries that one's tool,
+                    # held as that one: it is held as this one.
+                    "tools": held_tools(agent.tools, conversation_id),
+                    "tool_concurrency_limit": max(
+                        agent.tool_concurrency_limit, SIDE_BY_SIDE
+                    ),
+                }
+            )
+
+        return held
 
     def with_tools_again(self, conversation_id: UUID, agent: AgentBase) -> AgentBase:
         """The saved agent of a conversation that is loaded again, able to
         reach the director's tools. Safe from any thread."""
         return self._confinement().with_tools_again(str(conversation_id), agent)
 
+    def _before_work(
+        self, place: SessionTeam, role: str, tool_name: str, action: Mapping[str, Any]
+    ) -> str | None:
+        """What a team's writer is told that changes files while a document
+        its team needs before it works is not written.
+
+        A file tool's write is refused outright. The terminal is how a
+        writer looks into what is asked, and a command that reads cannot be
+        told from one that writes: it is refused once files of the team's
+        folder have changed, until the document is there.
+        """
+        if role != self.team_types.team(place).writer or is_division_lead(place):
+            return None
+        writes = bool(written_paths(tool_name, action))
+        if not writes and tool_name != _SHELL_TOOL:
+            return None
+        missing = self.missing_before_work(place)
+        if missing is None or writes:
+            return missing
+        try:
+            changed = self.environment.checkouts.team_changes(place).files
+        except NotFound:
+            return None
+        if not changed:
+            return None
+        named = ", ".join(file.path for file in changed[:_NAMED_CHANGES])
+        more = " and others" if len(changed) > _NAMED_CHANGES else ""
+        return (
+            f"{missing} Files of your folder have changed without one "
+            f"({named}{more}): the terminal is closed to you until it is written."
+        )
+
     def guard_action(self, conversation_id: UUID, event: ActionEvent) -> str | None:
         """Why an agent of the org may not carry out an action, if it may not.
 
         A file tool is refused a write outside the boundary of the agent's
-        team. Called on the agent's own thread, before the action runs.
+        team, and a team's writer any write while a document its team needs
+        before it works is not written: a file tool's write, and the
+        terminal once files of its folder have changed. Called on the
+        agent's own thread, before the action runs.
         """
         store = self.find_org()
         if store is None or event.action is None:
             return None
         action = event.action.model_dump()
+        found = store.find_by_conversation(str(conversation_id))
         if (
             not named_paths(event.tool_name, action)
             and searched_folder(event.tool_name, action) is None
         ):
             # Nothing a scope is asked about: most actions.
-            return None
-        found = store.find_by_conversation(str(conversation_id))
+            if found is None or event.tool_name != _SHELL_TOOL:
+                return None
+            return self._before_work(*found, event.tool_name, action)
         if found is not None:
             scope = self.scope_of(*found)
         else:
@@ -351,9 +424,11 @@ class AgentConfinementService:
                 else None
             )
         denied = self.check(scope, event.tool_name, action)
-        if denied is None:
-            return None
         works = found is not None and found[1] == self.team_types.team(found[0]).writer
+        if denied is None:
+            if found is None:
+                return None
+            return self._before_work(*found, event.tool_name, action)
         if found is not None and works and denied.relative is not None:
             # The refusal stands whether or not it could be kept.
             with suppress(Exception):

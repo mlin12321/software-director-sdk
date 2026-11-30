@@ -62,7 +62,9 @@ async def test_accepting_work_can_add_to_the_contracts_every_sub_team_reads(
         service,
         ic(service),
         ReviewTeamTool,
-        ReviewTeamAction(team="tables", decision="accept"),
+        ReviewTeamAction(
+            team="tables", decision="accept", checked="The task: done in the diff."
+        ),
     )
     assert not accepted.is_error
     assert finding not in own_contracts(service, node(service, "root"))

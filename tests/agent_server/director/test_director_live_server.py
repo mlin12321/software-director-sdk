@@ -46,7 +46,17 @@ def _scripted_org_llm(
         top_ic: The same for the IC of the top team, in place of its proposal.
         tasked: The sub-teams the top IC gives a task, which starts them.
     """
-    scripted = {"API": api_ic or [], "Web": web_ic or [], "Checkout": top_ic or []}
+
+    def planned(team: str, calls: list[tuple[str, dict]] | None) -> list:
+        # A team writes its spec before it works.
+        spec = ("write_spec", {"command": "create", "file_text": f"# {team}\n"})
+        return [spec, *calls] if calls else []
+
+    scripted = {
+        "API": planned("API", api_ic),
+        "Web": planned("Web", web_ic),
+        "Checkout": planned("Checkout", top_ic),
+    }
 
     def tool_call(name: str, arguments: dict) -> dict:
         # A value the script can know only when the call is made is given
@@ -124,14 +134,29 @@ def _scripted_org_llm(
             )
             if reviewed < len(waiting):
                 return tool_call(
-                    "review_team", {"team": waiting[reviewed], "decision": "accept"}
+                    "review_team",
+                    {
+                        "team": waiting[reviewed],
+                        "decision": "accept",
+                        "checked": "The task: done in the diff.",
+                    },
                 )
         if last.role == "user" and "in hand-over mode" in text:
             return {"role": "assistant", "content": "Nothing to pass on."}
         if last.role == "user" and "Your hand-over mode has ended" in text:
             return tool_call("submit_review", {"summary": "Shown, not served."})
         if last.role == "user" and "You are the IC of the team 'Checkout'" in text:
-            # The contracts first: sub-teams are not proposed without them.
+            # Its spec first: a team writes it before it works.
+            return tool_call(
+                "write_spec", {"command": "create", "file_text": "# Checkout\n"}
+            )
+        called = [call.name for m in messages for call in m.tool_calls or []]
+        if (
+            last.role == "tool"
+            and called == ["write_spec"]
+            and not scripted["Checkout"]
+        ):
+            # Then the contracts: sub-teams are not proposed without them.
             return tool_call(
                 "write_contracts",
                 {
@@ -265,12 +290,12 @@ def test_director_runs_an_org_whose_root_splits_into_sub_teams(
         assert tree["children"] == [] and "agents" not in tree["node"]
         threads = client.get(f"/api/director/org/nodes/{top['id']}/messages").json()
         # The IC gave each team its task in a thread with that team.
-        assert sum(thread["ic_to_ic"] for thread in threads) == 2
-        [thread] = [thread for thread in threads if not thread["ic_to_ic"]]
-        assert (thread["manager_node_id"], thread["ic_node_id"]) == (
-            top["id"],
-            top["id"],
-        )
+        assert sum(thread["gives_work"] for thread in threads) == 2
+        [thread] = [thread for thread in threads if not thread["gives_work"]]
+        assert [(end["node_id"], end["member"]) for end in thread["ends"]] == [
+            (top["id"], "ic"),
+            (top["id"], "manager"),
+        ]
         [proposal] = thread["messages"]
         assert proposal["sender"] == "ic" and "Proposed sub-teams:" in proposal["text"]
         # A team starts with its IC; its Manager came with the proposal.
@@ -301,10 +326,13 @@ def test_director_runs_an_org_whose_root_splits_into_sub_teams(
         specs = client.get(
             f"/api/director/org/nodes/services.api@{session_id}/memory"
         ).json()
+        # A sub-team reads what the team above wrote for it: the spec, to
+        # see where its part stands, and the contracts it must keep.
         assert [(found["name"], found["own"]) for found in specs["documents"]] == [
-            ("contracts", False)
+            ("spec", False),
+            ("contracts", False),
         ]
-        assert "POST /checkout" in specs["documents"][0]["text"]
+        assert "POST /checkout" in specs["documents"][1]["text"]
         # Everything the org keeps is in hidden refs, not in the working tree.
         assert run_git_command(["git", "status", "--porcelain"], repo) == ""
 

@@ -84,7 +84,7 @@ def check_limits(
 
 
 class ProposedTeam(BaseModel):
-    """One sub-team an IC proposes."""
+    """One sub-team a team proposes."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -92,7 +92,7 @@ class ProposedTeam(BaseModel):
     path: str = Field(description="The folder the team owns, strictly inside your own.")
     instruction: str = Field(min_length=1, description="What the team is to deliver.")
     reason: str = Field(
-        default="", description="Why it is a team of its own, for your Manager."
+        default="", description="Why it is a team of its own, for whoever approves it."
     )
     model: str | None = Field(
         default=None,

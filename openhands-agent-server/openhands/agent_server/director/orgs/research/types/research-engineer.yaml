@@ -5,26 +5,16 @@ name: research-engineer
 description: Builds and runs what experiments need, such as a harness, a baseline or an evaluation.
 agents:
     ic:
-        writes: true
         title: IC
+        responsibilities:
+            - writer
+            - reviewer
         tools:
-            - read_team_context
-            - raise_escalation
-            - resolve_escalation
             - report
             - write_spec
             - write_contracts
-            - msg_manager
-            - propose_teams
-            - msg_team
-            - hand_over
-            - stop_team
-            - submit_review
-            - review_team
         lead_tools:
-            - read_team_context
             - report
-            - review_team
         text: |
             Your team builds what research directions run on: a harness, a data
             pipeline, a baseline, an evaluation. Other teams' results are only as
@@ -40,19 +30,12 @@ agents:
               reported as stalled.
     manager:
         title: Manager
+        responsibilities:
+            - manager
         tools:
-            - read_team_context
-            - raise_escalation
-            - resolve_escalation
             - report
-            - msg_ic
-            - approve_teams
-            - decline_teams
-            - prune_team
         lead_tools:
-            - read_team_context
             - report
-            - settle_teams
         text: |
             Approve a proposal only if each sub-team is one clear piece of the
             machinery with a way to check it.
@@ -66,6 +49,9 @@ documents:
     report: A decision and why, a setback, what failed.
 actions:
     propose_teams: >-
+        A sub-team is for owning a part of the code over time: its own
+        folder, its spec, its review. Work you hand off and take back within
+        one task (a survey, a look-up, a check) is not a reason for a team.
         Split only by concern. Do not split work that shares files or is
         smaller than the cost of briefing and reviewing a team.
     submit_review: >-
