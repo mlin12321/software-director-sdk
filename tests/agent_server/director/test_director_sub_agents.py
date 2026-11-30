@@ -330,6 +330,33 @@ async def test_a_sub_agent_is_not_started_where_no_director_runs(
     assert not (folder / "unheld.py").exists()
 
 
+async def test_a_sub_agent_out_of_steps_is_asked_for_what_it_found(
+    service: DirectorService, repo: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from openhands.agent_server.director.tools import sub_agents
+
+    monkeypatch.setattr(sub_agents, "SUB_AGENT_STEPS", 2)
+    api_ic, folder = await api_team(service, repo)
+    worker = TestLLM.from_messages(
+        [
+            writes(folder / "one.py"),
+            writes(folder / "two.py"),
+            says("Two files are written; the third is left."),
+        ]
+    )
+    kind("worker", worker, "file_editor")
+    lead = TestLLM.from_messages(
+        [calls("task", prompt="write three", subagent_type="worker"), says("ok")]
+    )
+    conversation = started_by(api_ic, lead, repo, "file_editor", "task_tool_set")
+
+    conversation.send_message("go")
+    conversation.run()
+
+    assert worker.remaining_responses == 0
+    assert "the third is left" in told(conversation)[0].text
+
+
 def test_an_action_that_cannot_be_checked_is_not_run(tmp_path: Path):
     def guard(caller: UUID, event: ActionEvent) -> str | None:
         raise RuntimeError("the org could not be read")
