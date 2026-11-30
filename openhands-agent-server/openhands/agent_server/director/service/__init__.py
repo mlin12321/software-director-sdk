@@ -95,6 +95,9 @@ from openhands.agent_server.director.service.session_record_service import (
     SessionRecordService,
 )
 from openhands.agent_server.director.service.start_line_service import StartLineService
+from openhands.agent_server.director.service.sub_agent_service import (
+    SubAgentService,
+)
 from openhands.agent_server.director.service.team_context_service import (
     TeamContextService,
 )
@@ -247,6 +250,7 @@ class DirectorService:
         self.remembered = RememberedFile(remembered)
         self._review_instructions_ready: asyncio.Task[None] | None = None
         self._stop_guard: Callable[[], None] | None = None
+        self._stop_sub_agents: Callable[[], None] | None = None
         self._stop_resume: Callable[[], None] | None = None
         self._clock = clock
         self._run_limit_retry = run_limit_retry
@@ -308,6 +312,7 @@ class DirectorService:
                 )
             ),
         )
+        self.sub_agents = SubAgentService(guard=self.confinement.guard_action)
         self.org_settings = OrgSettingsService(
             environment=self.environment,
             config_file=config_file,
@@ -650,6 +655,7 @@ class DirectorService:
         await self.org_save.__aenter__()
         self._stop_status = launcher.on_status(self.org_run.on_status)
         self._stop_guard = launcher.on_action(self.confinement.guard_action)
+        self._stop_sub_agents = launcher.on_status(self.sub_agents.on_status)
         self._stop_resume = launcher.on_resume(self.confinement.with_tools_again)
         await asyncio.to_thread(self.confinement.look_for_sandbox)
         bind_director(self)
@@ -689,6 +695,9 @@ class DirectorService:
         if self._stop_guard is not None:
             self._stop_guard()
             self._stop_guard = None
+        if self._stop_sub_agents is not None:
+            self._stop_sub_agents()
+            self._stop_sub_agents = None
         if self._stop_resume is not None:
             self._stop_resume()
             self._stop_resume = None

@@ -3653,6 +3653,26 @@ class LocalConversation(BaseConversation):
         self._cleanup_complete = True
         atexit.unregister(self.close)
 
+    def add_callback(self, callback: ConversationCallbackType) -> None:
+        """Have ``callback`` see every event of this conversation, before the
+        callbacks it was created with.
+
+        For a conversation somebody else created: one that is created here
+        is given its callbacks as it is created.
+
+        Raises:
+            RuntimeError: The conversation has had a message or a run, so
+                events may have passed the callback by.
+        """
+        if self._plugins_loaded:
+            raise RuntimeError(
+                "A callback is added before the conversation's first message"
+            )
+        self._base_callback = BaseConversation.compose_callbacks(
+            [callback, self._base_callback]
+        )
+        self._on_event = self._tree_stamping(self._rules_injecting(self._base_callback))
+
     def ask_aside(self, question: str) -> str | None:
         """Ask the agent a question that needs nothing of this conversation.
 
