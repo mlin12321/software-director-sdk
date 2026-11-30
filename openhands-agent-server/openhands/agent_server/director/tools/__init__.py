@@ -24,6 +24,7 @@ from openhands.agent_server.director.tools.definition import (
     SubmitReviewTool,
 )
 from openhands.agent_server.director.tools.spec import ToolSpec
+from openhands.agent_server.director.tools.sub_agents import HeldTaskToolSet
 
 
 __all__ = [
@@ -31,6 +32,7 @@ __all__ = [
     "SettleTeamsTool",
     "DeclineTeamsTool",
     "HandOverTool",
+    "HeldTaskToolSet",
     "MsgIcTool",
     "MsgManagerTool",
     "MsgMemberTool",

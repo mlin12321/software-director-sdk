@@ -49,6 +49,9 @@ documents:
     report: A decision and why, a setback, what failed.
 actions:
     propose_teams: >-
+        A sub-team is for owning a part of the code over time: its own
+        folder, its spec, its review. Work you hand off and take back within
+        one task (a survey, a look-up, a check) is not a reason for a team.
         Split only by concern. Do not split work that shares files or is
         smaller than the cost of briefing and reviewing a team.
     submit_review: >-

@@ -65,6 +65,9 @@ documents:
     report: Dead ends and why; decisions about method; what you would try next.
 actions:
     propose_teams: >-
+        A sub-team is for owning a part of the work over time: its own
+        folder, its spec, its review. Work you hand off and take back within
+        one task (a survey, a look-up, a check) is not a reason for a team.
         Split by hypothesis, one direction for each team. State each direction
         loosely enough that its team chooses its own experiments. Say in the
         contracts what each team covers and what all of them build on (the

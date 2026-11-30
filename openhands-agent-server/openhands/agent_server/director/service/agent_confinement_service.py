@@ -43,6 +43,12 @@ from openhands.agent_server.director.scope import (
 from openhands.agent_server.director.service.team_type_service import (
     TeamTypeService,
 )
+from openhands.agent_server.director.sub_agents import (
+    SIDE_BY_SIDE,
+    held_tools,
+    starts_agents,
+)
+from openhands.sdk.agent import ACPAgent
 from openhands.sdk.agent.base import AgentBase
 from openhands.sdk.errors import NotFound
 from openhands.sdk.event import ActionEvent
@@ -51,11 +57,10 @@ from openhands.sdk.logger import get_logger
 
 logger = get_logger(__name__)
 
-# Tools that start agents nothing holds to the team's folder. An org's
-# agent hands work on by proposing sub-teams.
-_SUB_AGENT_TOOLS = (
-    "task_tool_set",
-    "task",
+# Tools that start agents nothing holds to the team's folder: a workflow
+# is a script of the agent's that runs in the server's own process. The
+# `task` tool stays, with the agents it starts held as the agent itself.
+_UNHELD_TOOLS = (
     "delegate",
     "workflow_tool_set",
     "workflow",
@@ -319,14 +324,34 @@ class AgentConfinementService:
         self, conversation_id: str, offered: Sequence[str]
     ) -> Callable[[AgentBase], AgentBase]:
         """What is changed on an agent as its conversation starts: of the
-        director's tools it gets the ones in ``offered``, and the tools
-        that start agents nothing holds are taken from it."""
-        return self._confinement().adapter(
+        director's tools it gets the ones in ``offered``, the tools that
+        start agents nothing holds are taken from it, and the agents its
+        `task` tool starts are held as the agent itself."""
+        adapt = self._confinement().adapter(
             conversation_id,
             offered,
             known=self.team_types.tool_names,
-            never=_SUB_AGENT_TOOLS,
+            never=_UNHELD_TOOLS,
         )
+
+        def held(agent: AgentBase) -> AgentBase:
+            agent = adapt(agent)
+            if isinstance(agent, ACPAgent) or not any(
+                starts_agents(tool) for tool in agent.tools
+            ):
+                return agent
+            return agent.model_copy(
+                update={
+                    # An agent derived from another carries that one's tool,
+                    # held as that one: it is held as this one.
+                    "tools": held_tools(agent.tools, conversation_id),
+                    "tool_concurrency_limit": max(
+                        agent.tool_concurrency_limit, SIDE_BY_SIDE
+                    ),
+                }
+            )
+
+        return held
 
     def with_tools_again(self, conversation_id: UUID, agent: AgentBase) -> AgentBase:
         """The saved agent of a conversation that is loaded again, able to
