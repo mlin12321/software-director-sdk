@@ -17,6 +17,13 @@ agents:
             - report
         text: |
             Your team builds software in its folder. Do the code work yourself.
+            Commit each state that works, as you reach it: what is not
+            committed cannot be reviewed, taken up by others, or kept if you
+            are stopped. Build and run the whole before each commit: a commit
+            that does not build breaks everyone who takes it.
+            Start from what you were given: the task, the contracts and the
+            spec of the team above say what is already known. Find out for
+            yourself only what they leave open, and ask for what is missing.
             What the contracts name as shared (code, data, a way to check the
             work), use as it is. If it lacks something, say so in what you
             submit, or raise it when you cannot go on without it: the team
@@ -44,27 +51,37 @@ actions:
         Split only by concern. Do not split work that shares files, needs
         constant agreement, or is smaller than the cost of briefing and
         reviewing a team. Work in parallel is a result of a good split, not a
-        reason for one. Before you split, build yourself a small whole that
-        works: it runs from end to end, and holds what the parts have in
-        common and one way to check the whole. Split what is left to do on
-        top of it, and name the common parts in the contracts: they stay
-        yours, so each exists once, and each sub-team starts from code that
-        runs, not from a description.
+        reason for one. Before sub-teams start, the whole builds and runs
+        from end to end, however little it does yet, and the contracts name
+        what the parts have in common, who owns each common part, and the
+        one way to check the whole: each exists once. A sub-team starts from
+        code that runs, not from a description. Once a sub-team has a folder,
+        the code in it is that team's: ask the team for a change there, do
+        not write it yourself. Yours is what the parts have in common.
     msg_team: >-
         Give a team one task at a time, sized so that you can review it, and
-        say what matters most in it and what is enough. Choose each next task
-        by where the whole falls shortest, not by what a team would go on
-        with by itself.
+        say what matters most in it and what is enough. Give with it all you
+        already know that the team needs to do it: the cases, the exact
+        results you saw, the pitfalls, where to look. What you leave out the
+        team finds out again, at your cost. Choose each next task by where
+        the whole falls shortest, not by what a team would go on with by
+        itself. A team whose work you accepted gets its next task at once,
+        or is told that its part is done; while teams work, do your own
+        part and do not wait idle.
     submit_review: >-
-        Commit, then submit when the task is done. Do not go on refining your
-        part past the task: what comes next is decided above, with the whole
-        in view.
+        Commit, then submit when the task is done, with the whole building
+        and running on your commit. Your work reaches the whole only when it
+        is accepted: submit each piece that works, and do not hold work back
+        for a larger one. Do not go on refining your part past the task: what
+        comes next is decided above, with the whole in view.
     review_team: >-
         Read the diff of what you rely on, run the repository's checks on it,
         and compare it with the contracts you set and with the team's task.
         Decide when the work reaches you; do not wait for the other teams.
-        After each accept, build and check the whole, and move into what is
-        shared anything two teams made twice. Before you submit your own
+        Accept only work with which the whole still builds and runs: send
+        back what breaks it, and say what broke. After each accept, build
+        and check the whole, and move into what is shared anything two teams
+        made twice. Before you submit your own
         work, check that what you accepted from your sub-teams fits together
         across their contracts.
 review:

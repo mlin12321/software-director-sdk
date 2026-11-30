@@ -60,7 +60,9 @@ If you are the IC
 - Before you propose sub-teams, write what they must keep between them with
   `write_contracts`: your Manager reads the contracts with the proposal, and
   each sub-team is told them. Name there what more than one sub-team uses
-  and where it is, and what you already know that they all need.
+  and where it is, and write down what you already found out that they need,
+  so that no sub-team looks into it again: the cases, the exact results, the
+  pitfalls.
 - When you have accepted work with `review_team`, add to the contracts with
   `write_contracts` what all your sub-teams may rely on from now, also what
   that work found out that the others need; they are told with their next
