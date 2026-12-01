@@ -11,6 +11,7 @@ tools:
     - msg_manager
     - propose_teams
     - msg_team
+    - read_team_activity
     - hand_over
     - stop_team
     - submit_review

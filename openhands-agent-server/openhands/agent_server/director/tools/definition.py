@@ -136,6 +136,21 @@ class MsgTeamTool(_DirectorTool[MsgTeamAction]):
 register_tool(MsgTeamTool.name, MsgTeamTool)
 
 
+class ReadTeamActivityAction(catalog.ReadTeamActivityArguments, Action):
+    __doc__ = catalog.ReadTeamActivityArguments.__doc__
+
+
+class ReadTeamActivityTool(_DirectorTool[ReadTeamActivityAction]):
+    spec = catalog.READ_TEAM_ACTIVITY
+
+    @classmethod
+    def action(cls):
+        return ReadTeamActivityAction
+
+
+register_tool(ReadTeamActivityTool.name, ReadTeamActivityTool)
+
+
 class StopTeamAction(catalog.StopTeamArguments, Action):
     __doc__ = catalog.StopTeamArguments.__doc__
 
@@ -290,6 +305,7 @@ DIRECTOR_TOOLS: dict[str, type[_DirectorTool]] = {
     tool.name: tool
     for tool in (
         ReadTeamContextTool,
+        ReadTeamActivityTool,
         MsgManagerTool,
         ProposeTeamsTool,
         MsgIcTool,

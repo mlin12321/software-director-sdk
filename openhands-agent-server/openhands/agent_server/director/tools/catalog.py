@@ -36,6 +36,15 @@ _INSERT_LINE = (
 )
 
 
+class ReadTeamActivityArguments(BaseModel):
+    """See what the teams directly below yours are doing right now."""
+
+    team: str | None = Field(
+        default=None,
+        description="A team directly below yours. Left out: all of them.",
+    )
+
+
 class MsgManagerArguments(BaseModel):
     """Write to the member of your team that approves its sub-teams."""
 
@@ -270,6 +279,29 @@ READ_TEAM_CONTEXT = ToolSpec(
     "is waiting, and the escalations you raised or must settle.",
     arguments=ReadTeamContextArguments,
     act=lambda service, caller, _action: agent_actions.node_context(service, caller),
+    read_only=True,
+)
+
+READ_TEAM_ACTIVITY = ToolSpec(
+    name="read_team_activity",
+    summary="For a team with sub-teams. See what each team directly below "
+    "yours is doing right now, from what it did and not from what it says: "
+    "the last calls of the member that works in its folder (oldest first), "
+    "how long ago the last one was, the files it has not committed, its "
+    "last commit, and how long ago you wrote to it. Read it when you have "
+    "finished a piece of your own work, not in a loop. Most of the time "
+    "nothing needs doing: a team that reads, edits and runs by turns is "
+    "working, and a few tries at one thing are not a loop. Write to a team "
+    "with msg_team when it is off its task, when it has made the same call "
+    "ten times or more with nothing changed, when it does what another "
+    "team already has, or when it holds work that runs and has not "
+    "submitted it. A message keeps everything the team knows, so try one "
+    "first and give it time to act on it; stop_team is for a team a "
+    "message did not help.",
+    arguments=ReadTeamActivityArguments,
+    act=lambda service, caller, action: agent_actions.team_activity(
+        service, caller, action.team
+    ),
     read_only=True,
 )
 
@@ -516,6 +548,7 @@ DIRECTOR_TOOL_SPECS: dict[str, ToolSpec] = {
     tool.name: tool
     for tool in (
         READ_TEAM_CONTEXT,
+        READ_TEAM_ACTIVITY,
         MSG_MANAGER,
         MSG_MEMBER,
         PROPOSE_TEAMS,
