@@ -67,6 +67,9 @@ class TeamActivityService:
     _calls: dict[str, deque[ToolCall]] = field(default_factory=dict, init=False)
     _seen: dict[str, int] = field(default_factory=dict, init=False)
     _turned_to: dict[str, datetime] = field(default_factory=dict, init=False)
+    # How many calls of a team's agent had been seen, and when, as the team
+    # above last looked.
+    _looked: dict[str, tuple[int, datetime]] = field(default_factory=dict, init=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False)
 
     def note_action(self, conversation_id: UUID, event: ActionEvent) -> None:
@@ -104,12 +107,17 @@ class TeamActivityService:
 
     def activity_of(self, team: SessionTeam) -> dict[str, Any]:
         """How a team stands right now: what the member that works in its
-        folder did lately, and what that folder holds."""
+        folder did since the team above last looked, and what that folder
+        holds. A first look shows the last calls that are kept."""
         writer = self.team_types.writer_conversation(team)
         with self._lock:
             calls = list(self._calls.get(writer or "", ()))
             seen = self._seen.get(writer or "", 0)
             turned_to = self._turned_to.get(team.id)
+            looked = self._looked.get(team.id)
+            self._looked[team.id] = (seen, self.clock())
+        new = seen if looked is None else seen - looked[0]
+        calls = calls[-new:] if new > 0 else []
         workspace = Path(team.worktree_path)
         files = self.checkouts.uncommitted(workspace, team.boundary.path)
         last = self.checkouts.last_change(workspace, team.boundary.path)
@@ -122,6 +130,10 @@ class TeamActivityService:
             "review": team.review.state if team.review else None,
             "stopped": team.stopped.reason if team.stopped else None,
             "calls_seen": seen,
+            "minutes_since_you_last_looked": self._minutes_since(
+                looked[1] if looked else None
+            ),
+            "calls_since_you_last_looked": new if looked else None,
             "minutes_since_last_call": self._minutes_since(
                 calls[-1].at if calls else None
             ),
@@ -129,7 +141,7 @@ class TeamActivityService:
             "last_commit": last[:12] if last else None,
             "uncommitted_files": len(files),
             "uncommitted": files[:SHOWN_FILES],
-            "recent_calls": [
+            "calls_since_then": [
                 f"{call.tool}({call.target})" if call.target else call.tool
                 for call in calls
             ],

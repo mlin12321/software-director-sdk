@@ -104,14 +104,14 @@ async def test_the_ic_above_sees_the_calls_a_team_made_and_what_it_holds(
     seen = await activity(service)
 
     assert set(seen) == {API, WEB}
-    assert seen[API]["recent_calls"][0] == "terminal(pytest -q tests)"
-    assert seen[API]["recent_calls"][1].startswith("file_editor(")
+    assert seen[API]["calls_since_then"][0] == "terminal(pytest -q tests)"
+    assert seen[API]["calls_since_then"][1].startswith("file_editor(")
     assert seen[API]["calls_seen"] == 2
     assert seen[API]["minutes_since_last_call"] == 7
     assert seen[API]["in_a_turn"] is True
     assert seen[API]["uncommitted"] == ["services/api/draft.py"]
     assert seen[API]["last_commit"]
-    assert seen[WEB]["recent_calls"] == [] and seen[WEB]["calls_seen"] == 0
+    assert seen[WEB]["calls_since_then"] == [] and seen[WEB]["calls_seen"] == 0
     assert seen[WEB]["minutes_since_last_call"] is None
 
 
@@ -124,8 +124,8 @@ async def test_only_the_last_calls_are_kept_and_all_are_counted(
     seen = (await activity(service, API))[API]
 
     assert seen["calls_seen"] == WINDOW + 5
-    assert len(seen["recent_calls"]) == WINDOW
-    assert seen["recent_calls"][-1] == f"terminal(make {WINDOW + 4})"
+    assert len(seen["calls_since_then"]) == WINDOW
+    assert seen["calls_since_then"][-1] == f"terminal(make {WINDOW + 4})"
 
 
 async def test_keeping_a_call_refuses_nothing_and_keeps_no_stranger(
@@ -176,3 +176,21 @@ async def test_only_the_member_that_has_the_tool_sees_and_only_teams_below(
     )
 
     assert by_manager.is_error and not_below.is_error and none_below.is_error
+
+
+async def test_a_second_look_shows_only_what_the_team_did_since_the_first(
+    service: DirectorService, launcher: FakeLauncher, clock: Clock
+):
+    calls(launcher, ic(service, API), "terminal", Ran(command="make one"))
+    first = (await activity(service, API))[API]
+    clock.passes(4)
+    again = (await activity(service, API))[API]
+    calls(launcher, ic(service, API), "terminal", Ran(command="make two"))
+    later = (await activity(service, API))[API]
+
+    assert first["calls_since_then"] == ["terminal(make one)"]
+    assert first["calls_since_you_last_looked"] is None
+    assert again["calls_since_then"] == [] and again["calls_since_you_last_looked"] == 0
+    assert again["minutes_since_you_last_looked"] == 4
+    assert later["calls_since_then"] == ["terminal(make two)"]
+    assert later["calls_seen"] == 2
