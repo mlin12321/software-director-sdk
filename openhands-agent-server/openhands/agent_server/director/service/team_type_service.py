@@ -66,6 +66,7 @@ DIRECTOR_TOOL_NAMES = (
     "msg_member",
     "propose_teams",
     "msg_team",
+    "read_team_activity",
     "send_document",
     "hand_over",
     "stop_team",

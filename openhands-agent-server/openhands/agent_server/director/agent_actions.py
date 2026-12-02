@@ -860,6 +860,7 @@ def msg_team(service: DirectorService, caller: Caller, team: str, text: str) -> 
         if new
         else []
     )
+    service.team_activity.turned_to(target.id)
     if service.team_messaging.send_msg(
         caller.node.id,
         caller.role,
@@ -888,6 +889,27 @@ def msg_team(service: DirectorService, caller: Caller, team: str, text: str) -> 
     return (
         f"Sent to the {names.writer} of {target.title!r}. It does not answer in a "
         "message: it acts on what you wrote, or raises an escalation."
+    )
+
+
+def team_activity(service: DirectorService, caller: Caller, team: str | None) -> str:
+    """What the teams directly below the caller's are doing right now."""
+    _has(
+        service,
+        caller,
+        "read_team_activity",
+        "see what the teams below it are doing",
+    )
+    below = (
+        [_team_below(service, caller, team)]
+        if team and team.strip()
+        else service.org_load.org.below(caller.node.id)
+    )
+    if not below:
+        raise Invalid("Your team has no teams below it")
+    return json.dumps(
+        {"teams": [service.team_activity.activity_of(each) for each in below]},
+        indent=2,
     )
 
 
@@ -925,6 +947,7 @@ def stop_team(service: DirectorService, caller: Caller, team: str, reason: str) 
         raise Invalid(f"Say why the team is stopped; your {names.manager} is told")
     target = _team_below(service, caller, team)
     service.team_messaging.stop_team(target.id, reason.strip())
+    service.team_activity.turned_to(target.id)
     return (
         f"Stopped {target.title!r} and every team below it: their agents "
         f"end the step they are in and are sent nothing. Your {names.manager} is "
