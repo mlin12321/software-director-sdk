@@ -2,9 +2,13 @@
 
 The shell runs under bubblewrap in a mount namespace where the org's
 checkouts are read-only except for the team's own directory. Everything
-outside the checkouts is as writable as it is for the server.
+outside the checkouts is as writable as it is for the server, unless whoever
+runs the server keeps more from the agents: paths named in
+``DIRECTOR_SANDBOX_HIDE`` are empty to every agent, and with
+``DIRECTOR_SANDBOX_NETWORK=off`` no shell has a network.
 """
 
+import os
 import shlex
 import shutil
 import subprocess
@@ -16,6 +20,34 @@ from openhands.sdk.utils.files import atomic_write_text
 
 
 _PROBE_TIMEOUT_SECONDS = 10
+# Paths, separated like PATH, that no agent of this server may read: answer
+# files of a benchmark, the work of other runs.
+HIDE_ENV = "DIRECTOR_SANDBOX_HIDE"
+# "off" starts every shell without a network. The models are called by the
+# server, not by a shell, and are not affected.
+NETWORK_ENV = "DIRECTOR_SANDBOX_NETWORK"
+
+
+def hidden_paths() -> tuple[Path, ...]:
+    """What the server's operator keeps from every agent, links resolved."""
+    named = os.environ.get(HIDE_ENV, "").split(os.pathsep)
+    return tuple(Path(os.path.realpath(path)) for path in named if path)
+
+
+def is_hidden(path: str | Path) -> bool:
+    """Whether ``path`` is one of the hidden paths or inside one."""
+    real = Path(os.path.realpath(path))
+    return any(real == hidden or hidden in real.parents for hidden in hidden_paths())
+
+
+def holds_hidden(folder: str | Path) -> bool:
+    """Whether a hidden path is inside ``folder``."""
+    real = Path(os.path.realpath(folder))
+    return any(real in hidden.parents for hidden in hidden_paths())
+
+
+def has_network() -> bool:
+    return os.environ.get(NETWORK_ENV, "").lower() != "off"
 
 
 @cache
@@ -168,7 +200,15 @@ def _confined(
     ]
     # A later mount covers an earlier one, so each entry narrows or reopens
     # what the entries before it set.
-    mounts = [*(read_only(path) for path in checkouts), '--ro-bind "$top" "$top"']
+    # First, so that a checkout inside a hidden folder is still there.
+    mounts = [
+        f"--tmpfs {quote(str(path))}"
+        if path.is_dir()
+        else f"--ro-bind /dev/null {quote(str(path))}"
+        for path in hidden_paths()
+        if path.exists()
+    ]
+    mounts += [*(read_only(path) for path in checkouts), '--ro-bind "$top" "$top"']
     if directory is not None:
         lines += [
             f'own="$top"/{quote(directory)}' if directory else 'own="$top"',
@@ -226,6 +266,7 @@ def _confined(
     command = [
         f"exec {quote(bwrap)} --dev-bind / /",
         *(["--die-with-parent"] if die_with_parent else []),
+        *([] if has_network() else ["--unshare-net"]),
         *mounts,
         f"-- {run}",
     ]

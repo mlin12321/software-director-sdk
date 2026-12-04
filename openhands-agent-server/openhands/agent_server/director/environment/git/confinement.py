@@ -37,6 +37,8 @@ from openhands.agent_server.director.environment.git.git_index import (
 )
 from openhands.agent_server.director.sandbox import (
     command_script,
+    holds_hidden,
+    is_hidden,
     shell_script,
     write_shell,
 )
@@ -90,6 +92,14 @@ class GitConfinement(Confinement):
     secret: Path | None
     server_url: str | None
     key: Callable[[], bytes]
+
+    def _kept_from_agents(self, path: str) -> bool:
+        """Whether the server's operator keeps ``path`` from every agent. A
+        checkout inside a hidden folder is not kept: the agents work there."""
+        real = Path(os.path.realpath(path))
+        return is_hidden(real) and not any(
+            is_in(real, Path(os.path.realpath(checkout))) for checkout in self.checkouts
+        )
 
     @property
     def shells(self) -> Path:
@@ -287,7 +297,13 @@ class GitConfinement(Confinement):
             # Read, the key in it lets an agent act as any other.
             if os.path.realpath(os.path.join(workspace, named)) == secret:
                 return Denied("private", named)
+            if self._kept_from_agents(os.path.join(workspace, named)):
+                return Denied("private", named)
         searched = searched_folder(tool_name, action)
+        if searched is not None:
+            folder = os.path.join(workspace, searched)
+            if self._kept_from_agents(folder) or holds_hidden(folder):
+                return Denied("holds_private", searched)
         if secret and searched is not None:
             folder = os.path.realpath(os.path.join(workspace, searched))
             # What a search finds in it tells of it, a character at a time.
