@@ -263,6 +263,13 @@ def _confined(
     # Last, so that no mount of a folder it is in uncovers it.
     if secret is not None:
         mounts.append(f"--ro-bind /dev/null {quote(str(secret))}")
+    # The terminal as this session's controlling terminal, which the first
+    # open of it by the session's leader makes it. bubblewrap, the leader
+    # once it is started, opens none, and the shell inside is no leader: it
+    # would have no /dev/tty, where the terminal tool has a command of several
+    # lines report that it is over, and every such command would look
+    # unfinished until its time is up.
+    lines.append('if tty=$(tty 2>/dev/null); then : < "$tty"; fi')
     command = [
         f"exec {quote(bwrap)} --dev-bind / /",
         *(["--die-with-parent"] if die_with_parent else []),

@@ -422,3 +422,30 @@ def test_a_shell_without_a_network_reaches_nothing_but_a_socket_file(
     run = confined(repo, "")
     assert run(by_port).returncode != 0
     assert run(by_path).stdout == "hello\n"
+
+
+def test_a_shell_started_on_a_terminal_has_it_as_dev_tty(repo: Path):
+    """The terminal tool starts the shell in a session of its own on a
+    terminal, and has a command of several lines report its end to /dev/tty."""
+    import pty
+
+    confined(repo, "")("true")  # writes the script
+    script = repo / SHELLS / "none.sh"
+    master, slave = pty.openpty()
+    try:
+        done = subprocess.run(
+            [str(script), "-c", "echo reached > /dev/tty"],
+            cwd=repo,
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            preexec_fn=os.setsid,
+            timeout=60,
+        )
+        time.sleep(0.2)
+        seen = os.read(master, 4000).decode()
+    finally:
+        os.close(slave)
+        os.close(master)
+    assert done.returncode == 0, seen
+    assert "reached" in seen
