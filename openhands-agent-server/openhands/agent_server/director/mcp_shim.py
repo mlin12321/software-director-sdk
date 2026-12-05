@@ -44,7 +44,7 @@ def ask_director(url: str, token: str, body: dict[str, Any] | None) -> Any:
         with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
             return json.loads(response.read())
     except urllib.error.HTTPError as error:
-        detail = error.read().decode(errors="replace")[:500]
+        detail = error.read().decode(errors="replace")
         raise OSError(f"The director answered {error.code}: {detail}") from error
 
 

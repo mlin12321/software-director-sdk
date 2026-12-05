@@ -30,7 +30,7 @@ _KEYED = {
     "former_teams": "team_id",
 }
 # How much of one text an update carries.
-CUT = 2000
+CUT = 20_000
 _CUT_NOTE = " … (cut; `read_team_context` returns all of it)"
 # Lists of which only the latest are kept: what is new in one is told, and
 # what dropped out of it is not.

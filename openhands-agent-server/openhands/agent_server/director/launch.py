@@ -73,8 +73,6 @@ STARTED_BY_DIRECTOR = {"startedby": "director"}
 # On a conversation the director started and the human has written in. A
 # client lists it with the conversations the human started.
 HUMAN_JOINED = {"humanjoined": "true"}
-# How much of what a failed conversation said is kept as the agent's reason.
-_FAILURE_KEPT = 600
 
 
 @dataclass(frozen=True)
@@ -568,7 +566,7 @@ class ConversationTeamLauncher:
         )
         for event in page.items:
             if isinstance(event, ConversationErrorEvent):
-                return f"{event.code}: {event.detail}"[:_FAILURE_KEPT]
+                return f"{event.code}: {event.detail}"
         return None
 
     async def condensed(self, conversation_id: UUID) -> str | None:

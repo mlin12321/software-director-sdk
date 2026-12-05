@@ -1185,7 +1185,7 @@ def handed_up(sent: SessionTeam, text: str, why: str, *, names: Names) -> str:
 
 
 # How much of an event as it was received the team that takes it is shown.
-EVENT_PAYLOAD_SHOWN = 6000
+EVENT_PAYLOAD_SHOWN = 20_000
 
 
 def event_request(

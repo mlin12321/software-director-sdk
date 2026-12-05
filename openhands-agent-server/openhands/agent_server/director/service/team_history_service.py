@@ -48,10 +48,6 @@ CHANGES_THE_ORG: frozenset[TeamEventKind] = frozenset(
 )
 
 
-# How much of the reason a step failed is kept.
-REASON_KEPT = 600
-
-
 @dataclass
 class TeamHistoryService:
     """Keeps and reads the history of the org's teams.
@@ -345,7 +341,7 @@ class TeamHistoryService:
             team.parent_id or team.id,
             "failed",
             team,
-            f"{what}: not done. {type(error).__name__}: {error}"[:REASON_KEPT],
+            f"{what}: not done. {type(error).__name__}: {error}",
         )
 
     # What the members of a team recorded: the one log the director keeps

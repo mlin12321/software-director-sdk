@@ -26,8 +26,6 @@ USAGE_ID = "director-routing"
 MAX_CARDS = 30
 CARDS_KEPT = 12
 MAX_NAMES = 25
-MAX_REQUEST_LENGTH = 4000
-_MAX_PURPOSE_LENGTH = 300
 # How far the best card must be ahead of the next for the words to count.
 _CLEAR_LEAD = 1.5
 
@@ -255,7 +253,7 @@ def outline(cards: Sequence[Card], *, turned: bool = False) -> str:
                 f"folder: {card.directory or '. (the whole repository)'}"
             )
             if card.purpose:
-                lines.append(f"{pad}  for: {_clip(card.purpose, _MAX_PURPOSE_LENGTH)}")
+                lines.append(f"{pad}  for: {' '.join(card.purpose.split())}")
             if card.names:
                 lines.append(f"{pad}  holds: {', '.join(card.names)}")
             for request in card.took:
@@ -278,7 +276,7 @@ def question(
     parts = ["The teams:", outline(cards, turned=turned)]
     if not_theirs:
         parts += ["", "Requests that were sent to the wrong team before:", *not_theirs]
-    parts += ["", "The request:", text[:MAX_REQUEST_LENGTH]]
+    parts += ["", "The request:", text]
     return _INSTRUCTIONS, "\n".join(parts)
 
 
