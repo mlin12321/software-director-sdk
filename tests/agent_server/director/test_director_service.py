@@ -1188,6 +1188,27 @@ async def test_a_confined_terminal_is_not_reset(confining: DirectorService, repo
     assert attempt(confining, ic, "terminal", TerminalAction(command="ls")) is None
 
 
+async def test_a_long_sleep_at_the_terminal_is_refused(
+    service: DirectorService, repo: Path
+):
+    """Nothing reaches an agent while its command runs, so one that waits
+    in a sleep hears of a submission or an answer that much later."""
+    await service.session_lifecycle.create_org(org_request(repo))
+    await service.work_queue.settled()
+    ic = agent_conversation(node(service, "root"), "ic")
+
+    def said(command: str) -> str:
+        return attempt(service, ic, "terminal", TerminalAction(command=command)) or ""
+
+    assert "end your turn" in said("sleep 240")
+    assert "waits 280 seconds" in said("cd out && sleep 280 && tail run.log")
+    assert "end your turn" in said("while true; do sleep 2m; done")
+    assert said("sleep 60; tail run.log") == ""
+    # A file's text is not what the terminal runs.
+    assert said("cat > wait.sh <<'EOF'\nsleep 600\nEOF") == ""
+    assert said("echo 'sleep 600'") == ""
+
+
 async def test_a_terminal_that_is_not_confined_may_be_reset(
     service: DirectorService, repo: Path
 ):

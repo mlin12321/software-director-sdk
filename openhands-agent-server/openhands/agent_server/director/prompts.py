@@ -1463,6 +1463,22 @@ def check_in_notice(
     return "\n".join(lines)
 
 
+def idle_notice(team: SessionTeam, *, names: Names) -> str:
+    """What the writer of a team is told when its turn ended with its work
+    not submitted: a tool call written as text ends a turn like any answer,
+    and nothing else would wake it."""
+    directory = team.boundary.path or "the repository"
+    sent_back = team.review is not None and team.review.state == "changes_requested"
+    return (
+        f"Your turn ended, and your team's work in {directory} is not "
+        f"submitted{' again since it was sent back' if sent_back else ''}. The "
+        f"{names.writer} of the team above waits for it, and nothing else wakes "
+        "you. If a tool call of yours did not go through, make it again. "
+        "Otherwise go on with the work, commit it and call `submit_review`; "
+        "if you cannot go on, call `raise_escalation` and say why."
+    )
+
+
 def stall_notice(
     team: SessionTeam,
     minutes: int,

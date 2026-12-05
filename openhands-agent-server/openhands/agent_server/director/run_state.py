@@ -30,6 +30,8 @@ WAITING = "waiting"  # team id, waiting for the server to have room
 CHECKS = "checks"  # team id -> what its Manager's checks have counted
 HELD = "held"  # team id, its review request waits for the teams beside it
 PROGRESS = "progress"  # team id -> when the team last got anywhere
+# team id -> since when its writer rests with work owed, and how often it was told
+IDLE = "idle"
 TASK = "task"  # team id -> what the team was started to do
 TOLD = "told"  # conversation id -> the context its agent was last told
 # conversation id -> the last shortening of its history it was told again after
