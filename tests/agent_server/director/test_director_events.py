@@ -140,11 +140,11 @@ async def test_events_without_a_key_each_open_a_session(service: DirectorService
 async def test_a_long_event_is_shown_shortened(
     service: DirectorService, launcher: FakeLauncher
 ):
-    opened = await happened(service, payload={"body": "x" * 20_000})
+    opened = await happened(service, payload={"body": "x" * 50_000})
 
     task = briefing(launcher, opened.conversation_id)
     assert "(shortened)" in task
-    assert "x" * 5_000 in task and "x" * 7_000 not in task
+    assert "x" * 19_000 in task and "x" * 21_000 not in task
 
 
 async def test_an_event_is_refused_while_the_org_is_paused(service: DirectorService):

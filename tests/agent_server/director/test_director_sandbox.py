@@ -363,3 +363,89 @@ def test_a_teams_folder_that_is_a_link_opens_nothing(repo: Path):
 
     assert run("echo x > main.py").returncode != 0
     assert not (repo / "svc" / "web" / "main.py").exists()
+
+
+def test_what_the_operator_hides_is_empty_to_a_shell_and_a_checkout_in_it_is_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    kept = tmp_path / "kept"
+    repo = kept / "run" / "repo"
+    repo.mkdir(parents=True)
+    run_git(repo, "init", "-q", "-b", "main")
+    run_git(repo, "commit", "-q", "--allow-empty", "-m", "start")
+    (kept / "answers.json").write_text("the answers")
+    key = tmp_path / "key.txt"
+    key.write_text("a key")
+    monkeypatch.setenv("DIRECTOR_SANDBOX_HIDE", f"{kept}{os.pathsep}{key}")
+    run = confined(repo, "")
+
+    assert run(f"cat {kept}/answers.json").returncode != 0
+    assert run(f"cat {key}").stdout == ""
+    assert run("echo mine > note.txt && cat note.txt").stdout == "mine\n"
+    assert (repo / "note.txt").read_text() == "mine\n"
+
+
+def test_a_shell_without_a_network_reaches_nothing_but_a_socket_file(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import socket
+    import threading
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    port = listener.getsockname()[1]
+    by_file = socket.socket(socket.AF_UNIX)
+    by_file.bind(str(tmp_path / "s"))
+    by_file.listen()
+
+    def greet() -> None:
+        conn, _ = by_file.accept()
+        conn.sendall(b"hello")
+        conn.close()
+
+    threading.Thread(target=greet, daemon=True).start()
+    connect = (
+        'python3 -c "import socket,sys; s=socket.socket(socket.{family}); '
+        's.settimeout(5); s.connect({where}); print(s.recv(5).decode())"'
+    )
+    by_port = connect.format(family="AF_INET", where=f"('127.0.0.1', {port})")
+    by_path = connect.format(family="AF_UNIX", where=repr(str(tmp_path / "s")))
+
+    assert (
+        confined(repo, "")(
+            by_port.replace("print(s.recv(5).decode())", "print('in')")
+        ).stdout
+        == "in\n"
+    )
+    monkeypatch.setenv("DIRECTOR_SANDBOX_NETWORK", "off")
+    run = confined(repo, "")
+    assert run(by_port).returncode != 0
+    assert run(by_path).stdout == "hello\n"
+
+
+def test_a_shell_started_on_a_terminal_has_it_as_dev_tty(repo: Path):
+    """The terminal tool starts the shell in a session of its own on a
+    terminal, and has a command of several lines report its end to /dev/tty."""
+    import pty
+
+    confined(repo, "")("true")  # writes the script
+    script = repo / SHELLS / "none.sh"
+    master, slave = pty.openpty()
+    try:
+        done = subprocess.run(
+            [str(script), "-c", "echo reached > /dev/tty"],
+            cwd=repo,
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            preexec_fn=os.setsid,
+            timeout=60,
+        )
+        time.sleep(0.2)
+        seen = os.read(master, 4000).decode()
+    finally:
+        os.close(slave)
+        os.close(master)
+    assert done.returncode == 0, seen
+    assert "reached" in seen

@@ -32,7 +32,13 @@ def test_the_research_types_load_and_say_how_research_is_done_and_reviewed():
     researcher = types["researcher"]
     assert "Split by hypothesis" in researcher.text_for("ic")
     assert "not a failing team" in researcher.text_for("manager")
-    assert "Check the claims, not the prose." in researcher.review.checklist
+    checklist = researcher.review.checklist
+    assert "Check the claims, not the prose" in checklist
+    # A review in proportion to the work: from what it is given, by the
+    # team's own command, and another round only for what changes a result.
+    assert "search the machine for the task or the data" in checklist
+    assert "Do not work the result" in checklist
+    assert "Reject for what would change a claim" in checklist
     assert "command that reproduces it" in researcher.review.write_up
     assert types["research-engineer"].review.checklist_skill == "codereview"
     for kind in types.values():

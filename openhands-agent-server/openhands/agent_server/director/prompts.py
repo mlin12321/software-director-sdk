@@ -1185,7 +1185,7 @@ def handed_up(sent: SessionTeam, text: str, why: str, *, names: Names) -> str:
 
 
 # How much of an event as it was received the team that takes it is shown.
-EVENT_PAYLOAD_SHOWN = 6000
+EVENT_PAYLOAD_SHOWN = 20_000
 
 
 def event_request(
@@ -1461,6 +1461,22 @@ def check_in_notice(
         "progress, starts that time again.",
     ]
     return "\n".join(lines)
+
+
+def idle_notice(team: SessionTeam, *, names: Names) -> str:
+    """What the writer of a team is told when its turn ended with its work
+    not submitted: a tool call written as text ends a turn like any answer,
+    and nothing else would wake it."""
+    directory = team.boundary.path or "the repository"
+    sent_back = team.review is not None and team.review.state == "changes_requested"
+    return (
+        f"Your turn ended, and your team's work in {directory} is not "
+        f"submitted{' again since it was sent back' if sent_back else ''}. The "
+        f"{names.writer} of the team above waits for it, and nothing else wakes "
+        "you. If a tool call of yours did not go through, make it again. "
+        "Otherwise go on with the work, commit it and call `submit_review`; "
+        "if you cannot go on, call `raise_escalation` and say why."
+    )
 
 
 def stall_notice(

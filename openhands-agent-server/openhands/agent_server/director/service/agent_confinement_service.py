@@ -3,6 +3,7 @@ tools it is started with to hold it to that, and the tokens its tool
 calls are known by."""
 
 import os
+import re
 import secrets
 import threading
 from collections.abc import Callable, Mapping, Sequence
@@ -67,6 +68,39 @@ _UNHELD_TOOLS = (
 )
 # The tool an agent changes files with that names none of them.
 _SHELL_TOOL = "terminal"
+LONGEST_SLEEP_SECONDS = 60
+_SLEEP = re.compile(
+    r"(?:^|[;&|\n(]|\bdo\b|\bthen\b)\s*sleep\s+(\d+(?:\.\d+)?)([smhd]?)(?![\w.])"
+)
+_SLEEP_UNITS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
+SLEEP_REFUSED = (
+    "This waits {seconds} seconds, and nothing reaches you while a command "
+    "runs: a team's submission, a review or an answer would wait as long. To "
+    "wait for a team, a review or an answer, end your turn: you are woken "
+    "when it comes. To wait for something of your own that runs, sleep for at "
+    f"most {LONGEST_SLEEP_SECONDS} seconds at a time."
+)
+
+
+def longest_sleep(command: str) -> float:
+    """The longest `sleep` a command typed at the terminal calls, in
+    seconds. What a here-document holds is a file's text, not the command."""
+    typed = command.split("<<", 1)[0]
+    return max(
+        (float(amount) * _SLEEP_UNITS[unit] for amount, unit in _SLEEP.findall(typed)),
+        default=0.0,
+    )
+
+
+RESET_REFUSED = (
+    "The terminal is not reset here: the shell a reset starts would not be "
+    "the one this org gives you. Stop a command that hangs with `C-c` "
+    "(is_input: true), and start long work in the background with its "
+    "output in a file."
+)
+"""A reset makes the new session with the backend left to auto-detection,
+which on a machine with tmux is a tmux session that never starts the shell
+the terminal was given: the sandbox."""
 # How many changed files a refusal names.
 _NAMED_CHANGES = 3
 # In the repository's git directory: the merges reviewers finish.
@@ -403,6 +437,12 @@ class AgentConfinementService:
         if store is None or event.action is None:
             return None
         action = event.action.model_dump()
+        if event.tool_name == _SHELL_TOOL and action.get("reset") and self.is_sandboxed:
+            return RESET_REFUSED
+        if event.tool_name == _SHELL_TOOL and not action.get("is_input"):
+            waits = longest_sleep(str(action.get("command") or ""))
+            if waits > LONGEST_SLEEP_SECONDS:
+                return SLEEP_REFUSED.format(seconds=int(waits))
         found = store.find_by_conversation(str(conversation_id))
         if (
             not named_paths(event.tool_name, action)

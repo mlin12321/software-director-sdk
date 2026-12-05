@@ -78,7 +78,6 @@ from openhands.agent_server.director.service.team_context_service import (
     TeamContextService,
 )
 from openhands.agent_server.director.service.team_history_service import (
-    ASKED_KEPT,
     TeamHistoryService,
 )
 from openhands.agent_server.director.service.team_messaging_service import (
@@ -954,7 +953,7 @@ class ReviewService:
                 above.id,
                 "reconciled",
                 place,
-                (reconciled or f"merged {', '.join(resolved)}")[:ASKED_KEPT],
+                reconciled or f"merged {', '.join(resolved)}",
             )
         self.team_history.record_event(
             above.id,

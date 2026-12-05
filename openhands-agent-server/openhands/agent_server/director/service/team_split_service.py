@@ -84,7 +84,6 @@ from openhands.agent_server.director.service.team_context_service import (
     TeamContextService,
 )
 from openhands.agent_server.director.service.team_history_service import (
-    REASON_KEPT,
     TeamHistoryService,
 )
 from openhands.agent_server.director.service.team_member_start_service import (
@@ -275,7 +274,7 @@ class TeamSplitService:
             if place is not None and place.pending_split is not None:
                 self._decline(
                     place,
-                    f"{type(error).__name__}: {error}."[:REASON_KEPT],
+                    f"{type(error).__name__}: {error}.",
                     "Some of it may be done: read your team's context.",
                 )
             raise
@@ -414,9 +413,7 @@ class TeamSplitService:
                 made = store.place(team.id)
                 if made is not None:
                     self.check_counts.work_accepted(made)
-                    self.team_history.record_event(
-                        place_id, "set_up", made, child.task[:200]
-                    )
+                    self.team_history.record_event(place_id, "set_up", made, child.task)
             # What a sub-team that stayed had waiting for review is now for
             # the IC of the team it reports to, which this starts if it is
             # a new team.

@@ -26,8 +26,17 @@ agents:
               tuned on, and make it hard to mix them up.
             - Fix seeds and record versions, so that the same command gives the same
               number.
-            - Commit as you go: a team that commits nothing for a long time is
-              reported as stalled.
+            - Commit each state that runs, as you reach it: what is not committed
+              cannot be reviewed, taken up by others, or kept if you are stopped.
+              A team that commits nothing for a long time is reported as stalled.
+            - Start from what you were given: the task, the contracts and the spec
+              of the team above say what is already known. Find out for yourself
+              only what they leave open, and ask for what is missing.
+            - Other teams wait for what you build. Deliver the smallest thing
+              that runs first, and add to it after; do not hold it back to
+              finish it.
+            - Say what a run costs (time, memory, processor threads), so the team
+              above can share out the machine among the teams that use it.
     manager:
         title: Manager
         responsibilities:
@@ -53,13 +62,19 @@ actions:
         folder, its spec, its review. Work you hand off and take back within
         one task (a survey, a look-up, a check) is not a reason for a team.
         Split only by concern. Do not split work that shares files or is
-        smaller than the cost of briefing and reviewing a team.
+        smaller than the cost of briefing and reviewing a team. Before
+        sub-teams start, the whole runs from end to end, however little it
+        does yet, and the contracts name what the parts have in common and the
+        one way to check the whole. Once a sub-team has a folder, the code in
+        it is that team's: ask the team for a change there.
     submit_review: >-
         Commit, then submit when the work runs end to end and one run is
-        recorded.
+        recorded. Submit each piece that works; do not hold work back for a
+        larger one, and do not go on refining past the task.
     review_team: >-
         Run the command yourself and compare the output with the recorded run.
-        Check that reported data cannot leak into tuning.
+        Check that reported data cannot leak into tuning. Decide when the work
+        reaches you; do not wait for the other teams.
 review:
     checklist_skill: codereview
     checklist: |

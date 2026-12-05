@@ -42,16 +42,10 @@ from openhands.agent_server.director.service.session_draft_service import (
 from openhands.sdk.errors import NotFound, NotSupported
 
 
-# How much of what the human asked is kept in the record of the team above.
-ASKED_KEPT = 1000
 # The events of a session that change what the org has of its teams.
 CHANGES_THE_ORG: frozenset[TeamEventKind] = frozenset(
     {"set_up", "replaced", "pruned", "moved"}
 )
-
-
-# How much of the reason a step failed is kept.
-REASON_KEPT = 600
 
 
 @dataclass
@@ -271,7 +265,7 @@ class TeamHistoryService:
             team.parent_id,
             "asked" if kind == "asked" else "misrouted",
             team,
-            text[:ASKED_KEPT],
+            text,
         )
 
     def _former_below(self, team_memory: RecordStore, node_id: str) -> list[FormerTeam]:
@@ -347,7 +341,7 @@ class TeamHistoryService:
             team.parent_id or team.id,
             "failed",
             team,
-            f"{what}: not done. {type(error).__name__}: {error}"[:REASON_KEPT],
+            f"{what}: not done. {type(error).__name__}: {error}",
         )
 
     # What the members of a team recorded: the one log the director keeps

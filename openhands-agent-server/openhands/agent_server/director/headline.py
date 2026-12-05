@@ -17,8 +17,6 @@ logger = get_logger(__name__)
 
 MAX_TITLE_LENGTH = 50
 MAX_HEADLINE_LENGTH = 120
-# As much of a task as the model is shown.
-_MAX_TASK_LENGTH = 4000
 
 _INSTRUCTIONS = """\
 You label the work of software teams for an org chart. You are given what a \
@@ -69,9 +67,7 @@ def parse_summary(answer: str) -> TeamSummary | None:
 
 def summary_question(task: str) -> str:
     """The same request as one message, for an agent that is asked itself."""
-    return (
-        f"{_INSTRUCTIONS}\n\nWhat the team was asked to do:\n{task[:_MAX_TASK_LENGTH]}"
-    )
+    return f"{_INSTRUCTIONS}\n\nWhat the team was asked to do:\n{task}"
 
 
 def summarize_team(llm: LLM, task: str) -> TeamSummary | None:
@@ -83,7 +79,7 @@ def summarize_team(llm: LLM, task: str) -> TeamSummary | None:
     """
     messages = [
         Message(role="system", content=[TextContent(text=_INSTRUCTIONS)]),
-        Message(role="user", content=[TextContent(text=task[:_MAX_TASK_LENGTH])]),
+        Message(role="user", content=[TextContent(text=task)]),
     ]
     try:
         response = llm.generate(messages, store=False)

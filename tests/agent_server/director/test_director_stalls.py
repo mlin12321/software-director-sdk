@@ -102,6 +102,51 @@ def notices(service: DirectorService, launcher: FakeLauncher) -> list[str]:
     ]
 
 
+async def rested(service: DirectorService) -> None:
+    """The director looks for writers whose turn ended with work owed."""
+    await service.org_watch.check_idle()
+    await service.work_queue.settled()
+
+
+async def test_a_writer_whose_turn_ended_with_work_owed_is_told_to_go_on(
+    service: DirectorService, launcher: FakeLauncher, clock: Clock, repo: Path
+):
+    """A tool call written as text ends a turn like any answer: the team
+    would rest, and the IC above wait, until the org's limit for no progress."""
+
+    def told() -> list[str]:
+        return [
+            text
+            for text in launcher.messages_to(ic(service, API))
+            if "Your turn ended" in text
+        ]
+
+    await rested(service)
+    clock.passes(1)
+    assert told() == []
+    await rested(service)
+    [first] = told()
+    assert "`submit_review`" in first and "`raise_escalation`" in first
+
+    # In a turn, it is left alone; resting again, it is told once more and
+    # then no more for this work.
+    launcher.report(str(ic(service, API)), ConversationExecutionStatus.RUNNING)
+    clock.passes(5)
+    await rested(service)
+    assert len(told()) == 1
+    launcher.report(str(ic(service, API)), ConversationExecutionStatus.FINISHED)
+    for _ in range(4):
+        await rested(service)
+        clock.passes(2)
+    assert len(told()) == 2
+
+    # Work that is submitted is not owed.
+    await api_submits(service, repo)
+    clock.passes(5)
+    await rested(service)
+    assert len(told()) == 2
+
+
 async def test_a_team_without_progress_for_too_long_is_told_to_the_ic_above(
     service: DirectorService, launcher: FakeLauncher, clock: Clock
 ):

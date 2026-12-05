@@ -26,11 +26,12 @@ from openhands.agent_server.director.org_store import (
 from openhands.agent_server.director.prompts import (
     STALL_QUESTION,
     check_in_notice,
+    idle_notice,
     in_words,
     stall_notice,
     unstarted_notice,
 )
-from openhands.agent_server.director.run_state import PROGRESS, USE, RunState
+from openhands.agent_server.director.run_state import IDLE, PROGRESS, USE, RunState
 from openhands.agent_server.director.service.model_call_service import (
     ModelCallService,
 )
@@ -65,6 +66,10 @@ STALL_WAITS = "stalled"
 LIMIT_WAITS = "limit-reached"
 # The lane the director's timer does its work in.
 STALL_LANE = "stalls"
+# How long the writer of a team may rest with work owed before it is told to
+# go on, and how often it is told for one piece of work.
+IDLE_SECONDS = 60
+IDLE_TOLD_AT_MOST = 2
 
 
 @dataclass
@@ -171,6 +176,48 @@ class OrgWatchService:
             if self.work_queue.is_open:
                 self.work_queue.enqueue(self.count_use, STALL_LANE)
                 self.work_queue.enqueue(self.check_stalls, STALL_LANE)
+                self.work_queue.enqueue(self.check_idle, STALL_LANE)
+
+    async def check_idle(self) -> None:
+        """Tell the writer of each team below an IC to go on when its turn
+        has ended and its work is not submitted. A model that writes a tool
+        call as text ends its turn without knowing it; the IC above waits,
+        and until the org's own limit for no progress nothing wakes
+        either. It is told at most ``IDLE_TOLD_AT_MOST`` times for one
+        piece of work; after that the IC above hears of it as of any team
+        that shows no progress."""
+        if not self.has_org() or self.org_state.paused is not None:
+            return
+        store = self.org()
+        run = self.org_state.run_state()
+        marks = run.marked(IDLE)
+        now = self.org_state.clock()
+        for team in store.places():
+            if not (self._may_be_checked_in_on(team) and self.may_stall(team)):
+                # Nothing owed, or held by something else.
+                if team.id in marks:
+                    run.unmark(IDLE, team.id)
+                continue
+            seen = json.loads(marks.get(team.id) or "{}")
+            told = int(seen.get("told", 0))
+            resting = self._writer_conversation(team) not in self.org_state.running
+            if not resting or "since" not in seen:
+                since = {"since": now.isoformat()} if resting else {}
+                run.mark(IDLE, team.id, json.dumps({**since, "told": told}))
+                continue
+            rested = now - datetime.fromisoformat(seen["since"])
+            if told >= IDLE_TOLD_AT_MOST or rested < timedelta(seconds=IDLE_SECONDS):
+                continue
+            run.mark(
+                IDLE,
+                team.id,
+                json.dumps({"since": now.isoformat(), "told": told + 1}),
+            )
+            self.team_messaging.tell_writer(
+                team.id, idle_notice(team, names=Team(store, team).names)
+            )
+        for gone in marks.keys() - {team.id for team in store.places()}:
+            run.unmark(IDLE, gone)
 
     async def check_stalls(self) -> None:
         """Tell the IC above of each team that has shown no progress for

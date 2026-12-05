@@ -42,7 +42,6 @@ from openhands.agent_server.director.service.message_delivery_service import (
 from openhands.agent_server.director.service.org_state_service import OrgStateService
 from openhands.agent_server.director.service.resumable_work_service import Held
 from openhands.agent_server.director.service.start_line_service import StartLineService
-from openhands.agent_server.director.service.team_history_service import REASON_KEPT
 from openhands.agent_server.director.service.team_summary_service import (
     TeamSummaryService,
     agent_title,
@@ -256,9 +255,7 @@ class TeamMemberStartService:
         except Exception as error:
             logger.exception("Could not start the %s of team %s", role, place_id)
             store.set_agent(place_id, role, status=AGENT_LOST)
-            self.tell_of_failure(
-                place_id, role, f"It could not be started: {error}"[:REASON_KEPT]
-            )
+            self.tell_of_failure(place_id, role, f"It could not be started: {error}")
             return False
         store.set_agent(
             place_id,

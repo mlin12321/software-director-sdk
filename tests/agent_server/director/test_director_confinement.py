@@ -129,3 +129,47 @@ def test_what_holds_an_agent_follows_from_the_server(repo: Path):
 
     assert held.enforcement(own_tools=False) == "checks"
     assert held.enforcement(own_tools=True) == "merge"
+
+
+def test_what_the_operator_hides_is_closed_to_file_tools(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    (kept / "answers.json").write_text("the answers")
+    monkeypatch.setenv("DIRECTOR_SANDBOX_HIDE", str(kept))
+    held = confinement(repo)
+
+    read = held.check(
+        scope(repo),
+        "file_editor",
+        {"command": "view", "path": str(kept / "answers.json")},
+    )
+    above = held.check(scope(repo), "grep", {"pattern": "a", "path": str(tmp_path)})
+    own = held.check(
+        scope(repo), "file_editor", {"command": "view", "path": str(repo / "README.md")}
+    )
+
+    assert read is not None and read.kind == "private"
+    assert above is not None and above.kind == "holds_private"
+    assert own is None
+
+
+def test_a_checkout_inside_a_hidden_folder_stays_open_to_file_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    inside = tmp_path / "runs" / "repo"
+    inside.mkdir(parents=True)
+    monkeypatch.setenv("DIRECTOR_SANDBOX_HIDE", str(tmp_path / "runs"))
+    held = confinement(inside)
+    view = {"command": "view", "path": str(inside / "README.md")}
+
+    assert held.check(scope(inside), "file_editor", view) is None
+    assert (
+        held.check(
+            scope(inside),
+            "file_editor",
+            {**view, "path": str(tmp_path / "runs" / "other")},
+        )
+        is not None
+    )

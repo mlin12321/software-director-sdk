@@ -748,7 +748,12 @@ def review_team(
         raise Conflict(f"Team {place_id} has no work waiting for your review")
     if decision == "reject":
         if not findings:
-            raise Invalid("Say what must change before you can accept the work")
+            raise Invalid(
+                "`findings` is empty, so nothing was sent back. To reject, put "
+                "each thing that must change in `findings`, one entry each. "
+                "If nothing must change, call it with `decision` `accept` and "
+                "fill `checked`."
+            )
         service.reviews.request_changes(place_id, findings)
         return f"Sent back to {team.title!r} with what must change."
     if not checked.strip():

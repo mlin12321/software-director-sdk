@@ -113,7 +113,7 @@ def put_aside_stale(
                 _item(
                     nodes.get(message.node_id),
                     "dropped",
-                    f"A message was not delivered, {why}: {message.text.strip()[:120]}",
+                    f"A message was not delivered, {why}: {message.text.strip()}",
                     place_id=message.node_id,
                 )
             )
