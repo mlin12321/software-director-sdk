@@ -183,11 +183,23 @@ review:
         Say only what you measured. git lists these changed files; account for
         all of them:
     checklist: |
-        Check the claims, not the prose.
+        Check the claims, not the prose, and in proportion: a review takes a
+        fraction of the time the work took.
+        - Work from what the request and the team's account name: the data,
+          the tools and how to call them are the ones the team used. Do not
+          search the machine for the task or the data. If you cannot tell
+          where something is, ask the team.
         - Every claim names a command and a committed result, and the number in
           the account is the number in that file.
         - Rerun the command behind the main claim when it is cheap. If it is
-          not, read the code that produced the number.
+          not, read the code that produced the number. Do not work the result
+          out a second time in your own way: that costs what the work cost
+          and shows less than the team's own code does. Write a check of your
+          own only for a number you have a reason to doubt.
+        - What a direction's team submitted and the IC below you accepted was
+          reviewed there. In work put together from such directions, check
+          how they were put together and what is claimed from them; do not
+          rerun each one.
         - Look for: results on data that was also tuned on; the best of
           several seeds reported as the result; a measure changed after the
           fact; numbers written by hand or hard-coded; a comparison against a
@@ -200,3 +212,8 @@ review:
         - Compare with the other teams' claims and with what is established. A
           claim that contradicts either is not wrong for that reason; check it.
         - A sound negative result is accepted.
+        - Reject for what would change a claim, a number or the answer, and
+          say which. What is only untidy (a file name wrong in a document, a
+          file committed that should not be, a number typed in that agrees
+          with its result file, a sentence that could be clearer) is no
+          reason for another round: accept, and name it in `checked`.
