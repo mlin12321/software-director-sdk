@@ -141,7 +141,7 @@ async def test_a_writer_whose_turn_ended_with_work_owed_is_told_to_go_on(
     assert len(told()) == 2
 
     # Work that is submitted is not owed.
-    api_submits(service, repo)
+    await api_submits(service, repo)
     clock.passes(5)
     await rested(service)
     assert len(told()) == 2
