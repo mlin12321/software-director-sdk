@@ -1175,6 +1175,29 @@ def shell_of(params: object) -> str:
     return Path(terminal["shell_path"]).read_text()
 
 
+async def test_a_confined_terminal_is_not_reset(confining: DirectorService, repo: Path):
+    """The session a reset makes is not the one the terminal was given, so
+    on a machine with tmux it would be a shell outside the sandbox."""
+    await confining.session_lifecycle.create_org(org_request(repo))
+    await confining.work_queue.settled()
+    ic = agent_conversation(node(confining, "root"), "ic")
+    reset = TerminalAction(command="", reset=True)
+    assert "The terminal is not reset here" in (
+        attempt(confining, ic, "terminal", reset) or ""
+    )
+    assert attempt(confining, ic, "terminal", TerminalAction(command="ls")) is None
+
+
+async def test_a_terminal_that_is_not_confined_may_be_reset(
+    service: DirectorService, repo: Path
+):
+    await service.session_lifecycle.create_org(org_request(repo))
+    await service.work_queue.settled()
+    ic = agent_conversation(node(service, "root"), "ic")
+    reset = TerminalAction(command="", reset=True)
+    assert attempt(service, ic, "terminal", reset) is None
+
+
 async def test_every_agent_starts_its_terminal_in_a_shell_held_to_its_boundary(
     confining: DirectorService, launcher: FakeLauncher, repo: Path
 ):

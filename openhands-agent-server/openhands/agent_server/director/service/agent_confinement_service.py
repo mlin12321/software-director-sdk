@@ -67,6 +67,15 @@ _UNHELD_TOOLS = (
 )
 # The tool an agent changes files with that names none of them.
 _SHELL_TOOL = "terminal"
+RESET_REFUSED = (
+    "The terminal is not reset here: the shell a reset starts would not be "
+    "the one this org gives you. Stop a command that hangs with `C-c` "
+    "(is_input: true), and start long work in the background with its "
+    "output in a file."
+)
+"""A reset makes the new session with the backend left to auto-detection,
+which on a machine with tmux is a tmux session that never starts the shell
+the terminal was given: the sandbox."""
 # How many changed files a refusal names.
 _NAMED_CHANGES = 3
 # In the repository's git directory: the merges reviewers finish.
@@ -403,6 +412,8 @@ class AgentConfinementService:
         if store is None or event.action is None:
             return None
         action = event.action.model_dump()
+        if event.tool_name == _SHELL_TOOL and action.get("reset") and self.is_sandboxed:
+            return RESET_REFUSED
         found = store.find_by_conversation(str(conversation_id))
         if (
             not named_paths(event.tool_name, action)
