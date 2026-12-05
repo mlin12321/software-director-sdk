@@ -107,7 +107,9 @@ def test_every_tool_offered_is_the_directors_or_a_documents(
         *registered_tool_names(),
         *written_with,
     }
-    assert set(team_types.hand_over_tools) <= set(team_types.tool_names)
+    for mode in team_types.modes.values():
+        assert set(mode.tools) <= set(DIRECTOR_TOOL_NAMES)
+        assert set(mode.documents) <= set(team_types.protocols)
 
 
 def test_a_type_cannot_take_what_an_agent_needs_to_hand_its_work_on(

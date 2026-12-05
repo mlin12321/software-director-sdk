@@ -24,7 +24,6 @@ _WHOM = _NAME
 # Whom a rule is said to that is no responsibility.
 RULES_SAID_TO = (
     "everyone",
-    "hand_over",
     "teams_replaced",
     "sub_teams_changed",
     "handed_over",

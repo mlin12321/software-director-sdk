@@ -30,7 +30,6 @@ class DocumentProtocolBase(ABC):
     document, and what they are told of it. Every answer here is the plain one,
     and a subclass gives another only where its document differs."""
 
-    usable_in_hand_over: ClassVar[bool] = False
     """Whether its tool also works in a hand-over conversation."""
     read_by_sub_teams: ClassVar[bool] = False
     """Whether a team also reads the one the team above it keeps."""

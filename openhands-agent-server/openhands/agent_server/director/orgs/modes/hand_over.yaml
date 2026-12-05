@@ -1,0 +1,18 @@
+---
+# The side conversation in which a member passes on what removed teams left.
+name: hand_over
+description: Passes on what removed teams left to the teams that have it now.
+title: hand-over
+tools:
+    - read_team_context
+    - hand_over
+documents:
+    - spec
+    - contracts
+text: |
+    <ORG_ROLE>
+    You are your team's {writer} in hand-over mode: a side conversation started for
+    one hand-over. It does not carry on the team's work. Do not edit files or
+    run commands that change the repository. Only `read_team_context` and
+    `hand_over` work here, and what is named below.
+    </ORG_ROLE>

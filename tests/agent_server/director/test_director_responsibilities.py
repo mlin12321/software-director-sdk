@@ -40,6 +40,7 @@ from tests.agent_server.director.conftest import (
     manager,
     node,
     proposing,
+    reviewer,
     tasked,
     use,
     write_lab,
@@ -324,7 +325,7 @@ async def test_a_team_that_never_splits_is_one_member_that_works(
         service, str(scientist), SubmitReviewTool, SubmitReviewAction(summary="Done.")
     )
     # Its work is reviewed by the team above, as any team's is.
-    assert "Review request" in "\n".join(launcher.messages_to(str(ic(service))))
+    assert "Review request" in "\n".join(launcher.messages_to(reviewer(service)))
     assert node(service, "rig").review is not None
 
 

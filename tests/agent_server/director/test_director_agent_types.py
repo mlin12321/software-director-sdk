@@ -36,6 +36,7 @@ from openhands.sdk.errors import Invalid, Unprocessable
 from tests.agent_server.director.conftest import (
     APPROVE,
     CODE_REVIEW,
+    MODES,
     RESPONSIBILITIES,
     FakeLauncher,
     an_org,
@@ -46,6 +47,7 @@ from tests.agent_server.director.conftest import (
     node,
     org_config,
     proposing,
+    reviewer,
     root_conversation,
     split_into_typed_teams,
     tasked,
@@ -72,7 +74,7 @@ def briefing(launcher: FakeLauncher, title: str) -> str:
 
 def test_the_shipped_default_type_says_something_to_both_roles():
     types = load_types(
-        org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES
+        org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES, MODES
     )
 
     kind = types["software-engineer"]
@@ -99,9 +101,10 @@ def test_a_type_that_says_what_no_type_may_is_refused(tmp_path: Path, body: str)
     path.write_text(body)
 
     with pytest.raises(InvalidAgentType):
-        read_type(path, DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES)
+        read_type(path, DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES, MODES)
     assert (
-        load_types([tmp_path], DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES) == {}
+        load_types([tmp_path], DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES, MODES)
+        == {}
     )
 
 
@@ -184,7 +187,9 @@ async def test_work_is_written_up_and_reviewed_as_the_reviewed_teams_type_says(
     assert "account of your tables" in asked[str(ic(service, "tables"))]
     assert "pull request description" in asked[str(ic(service, "harness"))]
     both = "\n".join(
-        text for text in launcher.messages_to(ic(service)) if "Review request" in text
+        text
+        for text in launcher.messages_to(reviewer(service))
+        if "Review request" in text
     )
     tables = both[both.index("Team 'Tables'") :].split("Review request")[0]
     harness = both[both.index("Team 'Harness'") :].split("Review request")[0]

@@ -107,11 +107,13 @@ async def test_only_what_a_document_allows_is_offered_in_a_hand_over(
     service: DirectorService,
 ):
     # The spec and the contracts may be written by the member that takes
-    # over what a removed team left; a plain document may not.
-    assert service.team_types.hand_over_tools == (
+    # over what a removed team left; a plain document may not. Of the two,
+    # the tool of each works there for a member that has it: this type's
+    # has the spec's.
+    assert service.team_types.modes["hand_over"].documents == ["spec", "contracts"]
+    assert service.team_types.mode_tools(node(service, "root"), "hand_over") == (
         "read_team_context",
         "hand_over",
-        "write_contracts",
         "write_spec",
     )
 

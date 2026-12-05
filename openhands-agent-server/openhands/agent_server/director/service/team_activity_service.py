@@ -15,6 +15,7 @@ from openhands.agent_server.director.environment.checkouts import Checkouts
 from openhands.agent_server.director.models import SessionTeam
 from openhands.agent_server.director.org_store import OrgStore
 from openhands.agent_server.director.service.team_type_service import (
+    DIRECTOR_TOOL_NAMES,
     TeamTypeService,
 )
 from openhands.sdk.event import ActionEvent
@@ -28,6 +29,9 @@ TARGET_CHARS = 200
 SHOWN_FILES = 8
 # What a call was made on: the first of these its arguments hold.
 _TARGETS = ("file_path", "path", "command", "pattern")
+# Calls with which an agent looks at nothing: the director's own tools and
+# those with which it only thinks or ends its turn.
+_NO_LOOK = frozenset({*DIRECTOR_TOOL_NAMES, "think", "finish"})
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,10 @@ class TeamActivityService:
     window: int = WINDOW
     _calls: dict[str, deque[ToolCall]] = field(default_factory=dict, init=False)
     _seen: dict[str, int] = field(default_factory=dict, init=False)
+    # When each agent last read or ran something.
+    _looked_at: dict[str, datetime] = field(default_factory=dict, init=False)
+    # The reviews an agent was told once to look at before it accepts.
+    _told_to_look: set[tuple[str, str]] = field(default_factory=set, init=False)
     _turned_to: dict[str, datetime] = field(default_factory=dict, init=False)
     # How many calls of a team's agent had been seen, and when, as the team
     # above last looked.
@@ -79,7 +87,10 @@ class TeamActivityService:
         if store is None or event.action is None:
             return None
         conversation = str(conversation_id)
-        if store.find_by_conversation(conversation) is None:
+        if (
+            store.find_by_conversation(conversation) is None
+            and store.find_mode(conversation) is None
+        ):
             return None
         arguments = event.action.model_dump()
         target = next(
@@ -93,7 +104,28 @@ class TeamActivityService:
         with self._lock:
             self._calls.setdefault(conversation, deque(maxlen=self.window)).append(call)
             self._seen[conversation] = self._seen.get(conversation, 0) + 1
+            if call.tool not in _NO_LOOK:
+                self._looked_at[conversation] = call.at
         return None
+
+    def looked_since(self, conversation_id: str, then: datetime) -> bool | None:
+        """Whether an agent read or ran anything since ``then``; None where
+        its calls are not seen here (an agent that runs its own tools, or
+        none made since the server started)."""
+        with self._lock:
+            if not self._seen.get(conversation_id):
+                return None
+            last = self._looked_at.get(conversation_id)
+        return last is not None and last >= then
+
+    def first_told_to_look(self, conversation_id: str, review: str) -> bool:
+        """Note that an agent is told to look at the work of ``review``
+        before it accepts it. False when it was told so before: it is told
+        once, and then believed."""
+        with self._lock:
+            told = (conversation_id, review) in self._told_to_look
+            self._told_to_look.add((conversation_id, review))
+        return not told
 
     def turned_to(self, team_id: str) -> None:
         """The team above wrote to a team or stopped it just now."""

@@ -7,6 +7,7 @@ team does not allow, so a tool cannot reach past its own team.
 import json
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid4
@@ -30,7 +31,7 @@ from openhands.agent_server.director.org_store import (
     team_ref,
     utc_now,
 )
-from openhands.agent_server.director.prompts import role_text
+from openhands.agent_server.director.prompts import review_decided, role_text
 from openhands.agent_server.director.service import (
     DirectorService,
 )
@@ -51,8 +52,19 @@ class Caller:
 
     node: SessionTeam
     role: str
-    # Whether it is an IC that calls from its hand-over conversation.
-    hand_over: bool = False
+    # The mode of an IC that calls from a side conversation: `hand_over`
+    # or `review`; None from an agent's main conversation.
+    mode: str | None = None
+
+    @property
+    def hand_over(self) -> bool:
+        """Whether it is an IC that calls from its hand-over conversation."""
+        return self.mode == "hand_over"
+
+    @property
+    def reviews(self) -> bool:
+        """Whether it is an IC that calls from its review conversation."""
+        return self.mode == "review"
 
 
 def caller_of(service: DirectorService, conversation_id: UUID) -> Caller:
@@ -64,10 +76,11 @@ def caller_of(service: DirectorService, conversation_id: UUID) -> Caller:
     found = service.org_load.org.find_by_conversation(str(conversation_id))
     if found is not None:
         return Caller(node=found[0], role=found[1])
-    node = service.org_load.org.find_hand_over(str(conversation_id))
-    if node is None:
+    aside = service.org_load.org.find_mode(str(conversation_id))
+    if aside is None:
         raise NotFound("This conversation is not an agent of the org")
-    return Caller(node=node, role=service.team_types.team(node).writer, hand_over=True)
+    node, mode = aside
+    return Caller(node=node, role=service.team_types.team(node).writer, mode=mode)
 
 
 def acting(service: DirectorService, conversation_id: UUID) -> Caller:
@@ -77,22 +90,28 @@ def acting(service: DirectorService, conversation_id: UUID) -> Caller:
         NotFound: The conversation is not an agent of the org.
     """
     caller = caller_of(service, conversation_id)
-    if not caller.hand_over:
+    if caller.mode is None:
         service.org_run.acts(caller.node.id, caller.role)
     return caller
 
 
-_ASIDE = (
-    "You are in hand-over mode, and this conversation is for the hand-over "
-    "alone: of the director's "
-    "tools only `read_team_context`, `hand_over` and the ones your first "
-    "message here named work. Leave the rest to your main conversation."
-)
+def _aside(service: DirectorService, caller: Caller) -> str:
+    """What an agent is told that calls, from the side conversation of a
+    mode, a tool that does not work there."""
+    assert caller.mode is not None
+    types = service.team_types
+    tools = [f"`{name}`" for name in types.mode_tools(caller.node, caller.mode)]
+    listed = " and ".join(filter(None, (", ".join(tools[:-1]), *tools[-1:])))
+    return (
+        f"You are in {types.mode_called(caller.node, caller.mode)} mode, and "
+        "this conversation is for that alone: of the director's tools only "
+        f"{listed} work here. Leave the rest to your main conversation."
+    )
 
 
-def _not_aside(caller: Caller) -> None:
-    if caller.hand_over:
-        raise Invalid(_ASIDE)
+def _not_aside(service: DirectorService, caller: Caller) -> None:
+    if caller.mode is not None:
+        raise Invalid(_aside(service, caller))
 
 
 def _title(service: DirectorService, caller: Caller, member: str) -> str:
@@ -100,26 +119,31 @@ def _title(service: DirectorService, caller: Caller, member: str) -> str:
     return service.team_types.type_of(caller.node).title_of(member)
 
 
-def _has(
-    service: DirectorService,
-    caller: Caller,
-    tool: str,
-    what: str,
-    *,
-    aside: bool = False,
-) -> None:
-    """Refuse an agent whose team's type does not give it ``tool``.
+def _has(service: DirectorService, caller: Caller, tool: str, what: str) -> None:
+    """Refuse an agent whose team's type does not give it ``tool``, or
+    that calls it where it does not work: the side conversation of a mode
+    has the tools of that mode and no other, and a tool that works only
+    in a mode does not work where its holder works.
 
     Args:
         what: What the tool does, for the refusal.
-        aside: Whether it may be used in hand-over mode.
     """
-    kind = service.team_types.type_of(caller.node)
-    if kind.has(caller.role, tool):
-        if not (caller.hand_over and aside):
-            _not_aside(caller)
+    types = service.team_types
+    kind = types.type_of(caller.node)
+    if caller.mode is not None:
+        if tool not in types.mode_tools(caller.node, caller.mode):
+            _not_aside(service, caller)
         return
-    _not_aside(caller)
+    if kind.has(caller.role, tool):
+        mode = types.only_in_mode(caller.node, caller.role, tool)
+        if mode is not None:
+            raise Invalid(
+                f"What `{tool}` does is done in your "
+                f"{types.mode_called(caller.node, mode)} mode, a conversation of "
+                f"your own beside this one: `{tool}` works only there. You are "
+                "told here what is decided there."
+            )
+        return
     holder = kind.member_with(tool) or kind.member_with(tool, lead=True)
     raise Invalid(
         f"Only the {_title(service, caller, holder or tool)} of a team can {what}"
@@ -129,7 +153,7 @@ def _has(
 def _writes(service: DirectorService, caller: Caller, what: str) -> None:
     """Refuse an agent that is not the one that works in its team's
     folder."""
-    _not_aside(caller)
+    _not_aside(service, caller)
     writer = service.team_types.type_of(caller.node).writer
     if caller.role != writer:
         raise Invalid(
@@ -155,16 +179,20 @@ def node_context(service: DirectorService, caller: Caller) -> str:
     """Who the agent is and everything of the org that concerns its team."""
     context = service.team_context.context_of(caller.node, caller.role, in_full=True)
     names = service.team_types.team(caller.node).names
-    kind = service.team_types.type_of(caller.node).text_for(caller.role)
+    kind = (
+        service.team_types.mode_text(caller.node, caller.mode)
+        if caller.mode is not None
+        else service.team_types.type_of(caller.node).text_for(caller.role)
+    )
     # The briefing said these once; they are given again only when asked for.
     context["how_the_org_works"] = (
         role_text(
             names,
             works=True,
-            hand_over=True,
+            mode=service.team_types.mode_said(caller.node, caller.mode),
             rules=service.team_types.document_rules(caller.node),
         )
-        if caller.hand_over
+        if caller.mode is not None
         else service.team_types.role_text(caller.node, caller.role)
     )
     if kind:
@@ -180,13 +208,7 @@ def write_document(
     protocol = service.team_types.protocols.get(name)
     if protocol is None:
         raise Invalid(f"The org keeps no document named {name!r}")
-    _has(
-        service,
-        caller,
-        protocol.document.written_with,
-        f"write its {name}",
-        aside=protocol.usable_in_hand_over,
-    )
+    _has(service, caller, protocol.document.written_with, f"write its {name}")
     node = caller.node
     written = protocol.writer(
         DocumentToolCall(
@@ -528,7 +550,7 @@ def raise_escalation(
     """Send something the caller cannot settle to the agent of its own role
     in the team above. `misrouted` hands back what the human's words
     brought the team directly, and is no escalation that waits."""
-    _not_aside(caller)
+    _not_aside(service, caller)
     if not title.strip():
         raise Invalid("An escalation needs a title")
     if kind == "misrouted":
@@ -574,7 +596,7 @@ def resolve_escalation(
 
     An IC holds what the ICs below raised, a Manager what the Managers did.
     """
-    _not_aside(caller)
+    _not_aside(service, caller)
     if not text.strip():
         raise Invalid("Say what you decided, or why you cannot")
     store = service.org_load.org
@@ -720,6 +742,43 @@ def submit_review(service: DirectorService, caller: Caller, summary: str) -> str
     )
 
 
+_NOT_LOOKED_AT = (
+    "You have read and run nothing since this work was submitted, so it is "
+    "not accepted yet. Look at what changed first: the request says where "
+    "the work is and how to see its diff. Then decide. If you cannot look, "
+    "accept again and say in `checked` what you could not check."
+)
+
+
+def _looked_at_it(
+    service: DirectorService, caller: Caller, team: SessionTeam, review: Review
+) -> None:
+    """Refuse, once, an accept by a reviewer that looked at nothing since
+    the work was submitted. One whose calls the director does not see is
+    believed, and so is one that accepts again."""
+    conversation = service.team_types.reviewer_conversation(caller.node)
+    if conversation is None:
+        return
+    try:
+        submitted = datetime.fromisoformat(review.at)
+    except ValueError:
+        return
+    activity = service.team_activity
+    if activity.looked_since(conversation, submitted) is not False:
+        return
+    if activity.first_told_to_look(conversation, f"{team.id}:{review.seq}"):
+        raise Invalid(_NOT_LOOKED_AT)
+
+
+def _tell_main(service: DirectorService, caller: Caller, text: str) -> None:
+    """Tell an IC that decided in review mode of it in its main
+    conversation, which sees nothing of that one."""
+    if caller.reviews:
+        service.message_delivery.notify(
+            service.team_types.writer_conversation(caller.node), text
+        )
+
+
 def review_team(
     service: DirectorService,
     caller: Caller,
@@ -755,6 +814,7 @@ def review_team(
                 "fill `checked`."
             )
         service.reviews.request_changes(place_id, findings)
+        _tell_main(service, caller, review_decided(team, False, "", findings))
         return f"Sent back to {team.title!r} with what must change."
     if not checked.strip():
         raise Invalid(
@@ -762,11 +822,13 @@ def review_team(
             "request and every file it names, and where in the diff you found "
             "each done. Reject the work if something asked for is missing."
         )
+    _looked_at_it(service, caller, team, team.review)
     chosen = service.session_merges.document_choices(place_id, choices)
     service.reviews.check_accept(place_id, reconciled.strip())
     service.reviews.accept_review(
         place_id, needed_above.strip(), reconciled.strip(), chosen
     )
+    _tell_main(service, caller, review_decided(team, True, checked))
     return (
         f"Accepting the work of {team.title!r}. You are told if it cannot be "
         "brought into your checkout."
@@ -927,7 +989,7 @@ def hand_over(service: DirectorService, caller: Caller, team: str, text: str) ->
             writes what should last into its own documents. It starts
             nothing.
     """
-    _has(service, caller, "hand_over", "hand over what removed teams left", aside=True)
+    _has(service, caller, "hand_over", "hand over what removed teams left")
     if not text.strip():
         raise Invalid("Say what the team should know: there is nothing to hand over")
     target = _team_below(service, caller, team)

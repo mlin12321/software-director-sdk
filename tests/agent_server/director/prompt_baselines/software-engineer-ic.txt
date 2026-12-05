@@ -42,11 +42,11 @@ If you are the IC
   keep whatever no sub-team takes.
 - An approved sub-team starts only when you give it a task with `msg_team`.
   It answers through its work or an escalation, not a message.
-- Review what sub-teams submit with `review_team`.
-- You are asked to review a sub-team's work as soon as it submits, while
-  the teams beside it may still work. You may end your turn without
-  deciding, to compare it with what another sub-team will submit: the next
-  request names what still waits for you.
+- What sub-teams submit is reviewed in your review mode: a conversation of
+  your own beside this one, with a context of its own, in which you only
+  review. The runtime starts it when work first waits for it and asks it as
+  soon as a sub-team submits. You are told here what it decided; accepted
+  work is merged into your checkout.
 - Your own `submit_review` is refused while a sub-team of yours works,
   waits for your review, or was sent back and has not submitted again.
 - Settle what their ICs escalate with `resolve_escalation`, or pass it up

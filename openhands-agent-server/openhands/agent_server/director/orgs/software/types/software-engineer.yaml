@@ -9,6 +9,8 @@ agents:
         responsibilities:
             - writer
             - reviewer
+        modes:
+            review:
         tools:
             - report
             - write_spec
@@ -28,6 +30,10 @@ agents:
             work), use as it is. If it lacks something, say so in what you
             submit, or raise it when you cannot go on without it: the team
             above adds it once, for every team.
+            After work of a sub-team is accepted, build and check the whole,
+            and move into what is shared anything two teams made twice. Before
+            you submit your own work, check that what was accepted from your
+            sub-teams fits together across their contracts.
     manager:
         title: Manager
         responsibilities:
@@ -78,14 +84,25 @@ actions:
         for a larger one. Do not go on refining your part past the task: what
         comes next is decided above, with the whole in view.
     review_team: >-
-        Read the diff of what you rely on, run the repository's checks on it,
-        and compare it with the contracts you set and with the team's task.
+        Read the diff, run the checks that bear on what changed, and compare
+        it with the contracts your team set and with the team's task.
         Decide when the work reaches you; do not wait for the other teams.
         Accept only work with which the whole still builds and runs: send
-        back what breaks it, and say what broke. After each accept, build
-        and check the whole, and move into what is shared anything two teams
-        made twice. Before you submit your own
-        work, check that what you accepted from your sub-teams fits together
-        across their contracts.
+        back what breaks it, and say what broke. You change nothing
+        yourself: what must change goes back as a finding.
 review:
     checklist_skill: codereview
+    checklist: |
+        Review in proportion: a review takes a fraction of the time the work
+        took.
+        - Check what changed and what it touches. Run the checks that bear
+          on it; run a whole suite only when it is quick or the change is
+          wide.
+        - Work from what is in the repository and what the request names.
+          What is not there, you do without: say so in a finding or in
+          `checked`, and do not try to fetch it.
+        - A failure that was there before the work is not the work's. Where
+          it matters, compare with the commit the work started from; do not
+          send work back for it.
+        - Each finding names what must change and how you saw it. What you
+          only suspect, check before you send it back.

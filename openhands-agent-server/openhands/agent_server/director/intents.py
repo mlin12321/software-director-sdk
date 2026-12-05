@@ -140,6 +140,14 @@ class HandOver(_Payload):
     reason: str = ""
 
 
+class StartReview(_Payload):
+    """Start the conversation in which a team's writer reviews what the
+    teams below submit."""
+
+    kind: Literal["start_review"] = "start_review"
+    conversation: str
+
+
 IntentPayload = Annotated[
     Brief
     | LaunchMember
@@ -151,7 +159,8 @@ IntentPayload = Annotated[
     | Split
     | Prune
     | CloseSession
-    | HandOver,
+    | HandOver
+    | StartReview,
     Field(discriminator="kind"),
 ]
 PAYLOAD: TypeAdapter[IntentPayload] = TypeAdapter(IntentPayload)

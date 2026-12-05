@@ -21,8 +21,9 @@ from openhands.agent_server.director.org_store import (
     AGENT_BLOCKED,
     AGENT_LOST,
     OrgStore,
-    hand_over_of,
+    conversations_of_agent,
     is_division_lead,
+    modes_at,
     new_agents,
 )
 from openhands.agent_server.director.prompts import (
@@ -113,6 +114,9 @@ RESTART_NOTE = (
 )
 # The lane agents are paused in, so that nothing waits for their last step.
 PAUSE_LANE = "pause"
+# The kind of step that starts the side conversation of each mode.
+_MODE_STARTED_BY = {"hand_over": "hand_over", "start_review": "review"}
+
 _AGENT_STATUS: dict[ConversationExecutionStatus, str] = {
     ConversationExecutionStatus.RUNNING: "working",
     ConversationExecutionStatus.ERROR: "blocked",
@@ -296,12 +300,9 @@ class OrgRunService:
                     UUID(conversation_id)
                     for node in store.places()
                     for agent in node.agents
-                    for conversation_id in (
-                        agent.conversation_id,
-                        # A hand-over is paused and run again as an agent is.
-                        agent.hand_over.conversation_id if agent.hand_over else None,
-                    )
-                    if conversation_id is not None
+                    # The side conversation of a mode is paused and run
+                    # again as an agent is.
+                    for conversation_id in conversations_of_agent(agent)
                 ]
             )
             if launcher is not None
@@ -572,24 +573,24 @@ class OrgRunService:
             with suppress(NotFound):
                 store.set_agent(place_id, role, status=AGENT_PAUSED)
             stopping.append(conversation_id)
-        # An IC in hand-over mode is paused in that conversation too.
+        # An IC in a mode is paused in that mode's conversation too.
         modes = [
-            (node.id, mode)
+            (node.id, name, mode)
             for node in store.places()
-            if (mode := hand_over_of(node)) is not None
+            for name, mode in modes_at(node)
         ]
         running = await launcher.statuses(
-            [UUID(mode.conversation_id) for _, mode in modes]
+            [UUID(mode.conversation_id) for _, _, mode in modes]
         )
-        for place_id, mode in modes:
+        for place_id, name, mode in modes:
             aside = UUID(mode.conversation_id)
             if running.get(aside) != ConversationExecutionStatus.RUNNING:
                 continue
             run.mark(RUNNING, mode.conversation_id, place_id)
             self.org_state.running.add(mode.conversation_id)
             with suppress(NotFound):
-                store.set_hand_over(
-                    place_id, mode.model_copy(update={"status": AGENT_PAUSED})
+                store.set_mode(
+                    place_id, name, mode.model_copy(update={"status": AGENT_PAUSED})
                 )
             stopping.append(aside)
         await asyncio.gather(*(launcher.pause(agent) for agent in stopping))
@@ -606,7 +607,7 @@ class OrgRunService:
         agent = str(conversation_id)
         found = store.find_by_conversation(agent)
         if found is None:
-            self._on_hand_over_status(store, agent, status)
+            self._on_mode_status(store, agent, status)
             return
         node, role = found
         if status == ConversationExecutionStatus.RUNNING:
@@ -693,14 +694,18 @@ class OrgRunService:
         if settled:
             self.org_save.save_soon()
 
-    def _on_hand_over_status(
+    def _on_mode_status(
         self, store: OrgStore, conversation_id: str, status: ConversationExecutionStatus
     ) -> None:
-        """Follow the hand-over conversation of an IC. When it stops
-        working, the IC is told in its main conversation what it did."""
-        node = store.find_hand_over(conversation_id)
-        mode = hand_over_of(node) if node else None
-        if node is None or mode is None:
+        """Follow the side conversation of a mode of an IC. When a
+        hand-over stops working, the IC is told in its main conversation
+        what it did; what a review decided it is told as it is decided."""
+        found = store.find_mode(conversation_id)
+        if found is None:
+            return
+        node, name = found
+        mode = dict(modes_at(node)).get(name)
+        if mode is None:
             return
         if status == ConversationExecutionStatus.RUNNING:
             self.org_state.resuming.discard(conversation_id)
@@ -709,11 +714,12 @@ class OrgRunService:
                 conversation_id, node.id, status == ConversationExecutionStatus.RUNNING
             )
         shown = self.shown(conversation_id, status)
-        store.set_hand_over(node.id, mode.model_copy(update={"status": shown}))
+        store.set_mode(node.id, name, mode.model_copy(update={"status": shown}))
         # One that was held while it worked may have ended while it was held.
         at_work = ("working", AGENT_PAUSED)
         if mode.status in at_work and shown not in at_work:
-            self.team_splits.hand_over_ended(node.id)
+            if name == "hand_over":
+                self.team_splits.hand_over_ended(node.id)
             self._remind_to_submit(node.session)
 
     def profile_exists(self, name: str) -> bool:
@@ -744,7 +750,7 @@ class OrgRunService:
         at_work = ("working", AGENT_PAUSED)
         if any(
             place.status == "working"
-            or ((mode := hand_over_of(place)) is not None and mode.status in at_work)
+            or any(mode.status in at_work for _, mode in modes_at(place))
             for place in places
         ):
             return
@@ -792,36 +798,36 @@ class OrgRunService:
                 shown = "idle" if place_id in starting else AGENT_LOST
             with suppress(NotFound):
                 store.set_agent(place_id, role, status=shown)
-        await self._resync_hand_overs()
+        await self._resync_modes()
 
-    async def _resync_hand_overs(self) -> None:
-        """Read back how each IC's hand-over conversation stands. One that
-        ended or was lost while nothing followed it is ended here."""
+    async def _resync_modes(self) -> None:
+        """Read back how the side conversation of each IC's modes stands.
+        One that ended or was lost while nothing followed it is ended here."""
         store = self.org_load.org
         modes = [
-            (node.id, mode)
+            (node.id, name, mode)
             for node in store.places()
-            if (mode := hand_over_of(node)) is not None
+            for name, mode in modes_at(node)
         ]
         if not modes:
             return
         statuses = await self.agent_launch.require().statuses(
-            [UUID(mode.conversation_id) for _, mode in modes]
+            [UUID(mode.conversation_id) for _, _, mode in modes]
         )
         starting = {
-            intent.node_id
+            (intent.node_id, _MODE_STARTED_BY.get(intent.kind))
             for intent in self.org_state.run_state().open_intents()
-            if intent.kind == "hand_over"
         }
-        for place_id, mode in modes:
+        for place_id, name, mode in modes:
             status = statuses.get(UUID(mode.conversation_id))
             if status is not None:
-                self._on_hand_over_status(store, mode.conversation_id, status)
-            elif place_id not in starting and mode.status != AGENT_LOST:
-                store.set_hand_over(
-                    place_id, mode.model_copy(update={"status": AGENT_LOST})
+                self._on_mode_status(store, mode.conversation_id, status)
+            elif (place_id, name) not in starting and mode.status != AGENT_LOST:
+                store.set_mode(
+                    place_id, name, mode.model_copy(update={"status": AGENT_LOST})
                 )
-                self.team_splits.hand_over_ended(place_id)
+                if name == "hand_over":
+                    self.team_splits.hand_over_ended(place_id)
 
     def answer_escalation(
         self, place_id: str, escalation_id: str, answer: str

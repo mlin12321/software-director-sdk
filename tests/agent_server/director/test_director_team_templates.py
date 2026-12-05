@@ -18,6 +18,7 @@ from openhands.agent_server.director.service.team_type_service import (
 )
 from tests.agent_server.director.conftest import (
     LAB,
+    MODES,
     RESPONSIBILITIES,
     lab_responsibilities,
 )
@@ -30,13 +31,17 @@ def lab(tmp_path: Path, text: str = LAB) -> TeamTemplate:
     path = tmp_path / "lab.yaml"
     path.write_text(text)
     return read_type(
-        path, DIRECTOR_TOOL_NAMES, DOCUMENTS, lab_responsibilities(tmp_path / "org")
+        path,
+        DIRECTOR_TOOL_NAMES,
+        DOCUMENTS,
+        lab_responsibilities(tmp_path / "org"),
+        MODES,
     )
 
 
 def test_the_shipped_types_have_an_ic_that_works_and_a_manager():
     types = load_types(
-        org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES
+        org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES, MODES
     )
 
     assert set(types) >= {"software-engineer", "researcher", "research-engineer"}

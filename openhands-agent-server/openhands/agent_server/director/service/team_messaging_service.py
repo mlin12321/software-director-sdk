@@ -12,12 +12,17 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from openhands.agent_server.director.documents.store import DocumentRef, DocumentStore
-from openhands.agent_server.director.intents import LaunchMember, StartTeam
+from openhands.agent_server.director.intents import (
+    LaunchMember,
+    StartReview,
+    StartTeam,
+)
 from openhands.agent_server.director.launch import TeamLauncher
 from openhands.agent_server.director.models import (
     AgentRef,
     Escalation,
     OrgNode,
+    ReviewMode,
     SessionTeam,
     Stopped,
     ThreadEnd,
@@ -30,10 +35,12 @@ from openhands.agent_server.director.org_store import (
     instant,
     is_division_lead,
     new_agents,
+    review_mode_of,
     team_ref,
     utc_now,
 )
 from openhands.agent_server.director.prompts import (
+    REVIEW_WAITS,
     failure_notice,
     manager_check,
 )
@@ -300,6 +307,43 @@ class TeamMessagingService:
                 place_id, member, text, human=human, division_lead=division_lead
             )
         return self._tell_other(place_id, member, text, division_lead=division_lead)
+
+    def tell_reviewer(
+        self, place_id: str, text: str, *, division_lead: bool = False
+    ) -> str | None:
+        """Send a message from the director to whoever reviews the work of
+        the teams below a team: the member that reviews, or the review mode
+        of its IC where it reviews in that. The first message to a review
+        mode starts its side conversation and follows its briefing. Safe
+        from any thread.
+
+        Returns:
+            The conversation it went to; None when the team is gone or the
+            message is not for an agent of that place.
+        """
+        store = self.org()
+        place = store.place(place_id)
+        if place is None:
+            return None
+        team = self.team_types.team(place)
+        if not self.team_types.reviews_in_mode(place):
+            return self.tell(place_id, team.reviewer, text, division_lead=division_lead)
+        if team.conversation(team.writer) is None:
+            # A team that was only set up starts with the work that waits.
+            self.tell(place_id, team.writer, REVIEW_WAITS)
+        with self._adding_manager:
+            place = store.place(place_id)
+            if place is None:
+                return None
+            mode = review_mode_of(place)
+            if mode is None or mode.status == AGENT_LOST:
+                mode = ReviewMode(conversation_id=str(uuid4()), status="idle")
+                store.set_review_mode(place_id, mode)
+                self.resumable_work.begin(
+                    place_id, StartReview(conversation=mode.conversation_id)
+                )
+        self.message_delivery.notify(mode.conversation_id, text)
+        return mode.conversation_id
 
     def tell_manager(
         self, place_id: str, text: str, *, division_lead: bool = False

@@ -33,6 +33,7 @@ from tests.agent_server.director.conftest import (
     node,
     proposing,
     record_of,
+    reviewer,
     sent_back,
     split_root,
     started_with_server,
@@ -295,7 +296,7 @@ async def test_what_became_of_its_teams_is_kept_for_a_teams_two_agents(
     commit(repo, "services/api/more.txt", "more\n")
     await use(service, ic(service, API), SubmitReviewTool, DONE)
     await service.work_queue.settled()
-    asked = launcher.messages_to(ic(service))[-1]
+    asked = launcher.messages_to(reviewer(service))[-1]
     assert "Its work so far: 1 accepted, 1 sent back." in asked
 
 

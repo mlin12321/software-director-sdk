@@ -369,6 +369,7 @@ class DirectorService:
             "start_team": self.member_start.do_start_team,
             "finish_split": self.team_splits.do_finish_split,
             "hand_over": self.team_splits.do_hand_over,
+            "start_review": self.member_start.do_start_review,
             "request_review": self.reviews.do_request_review,
             "accept": self.reviews.do_accept,
             "land_org": self.session_merges.do_land_org,
@@ -406,7 +407,7 @@ class DirectorService:
         store = self.org_load.find_org()
         return store is not None and (
             store.find_by_conversation(str(conversation_id)) is not None
-            or store.find_hand_over(str(conversation_id)) is not None
+            or store.find_mode(str(conversation_id)) is not None
         )
 
     def _build_services(self) -> None:
@@ -514,6 +515,7 @@ class DirectorService:
             check_counts=self.check_counts,
             team_summaries=self.team_summaries,
             work_queue=self.work_queue,
+            retry=self._run_limit_retry,
         )
         self.session_merges = SessionMergeService(
             confinement=self.confinement,

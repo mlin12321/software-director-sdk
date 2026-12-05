@@ -328,11 +328,8 @@ class ReviewService:
         ]
         if asked_before:
             requests.append(still_undecided(sorted(asked_before, key=_submitted)))
-        self.team_messaging.tell(
-            node.id,
-            self.team_types.team(node).reviewer,
-            "\n\n---\n\n".join(requests),
-            division_lead=True,
+        self.team_messaging.tell_reviewer(
+            node.id, "\n\n---\n\n".join(requests), division_lead=True
         )
         # Only now: a server that ends before the request is kept asks again.
         for team in waiting:

@@ -104,8 +104,11 @@ def _scripted_org_llm(
                 "content": "Title: Checkout\nHeadline: Builds the checkout flow.",
             }
         later = any("Add refunds" in text_of(m) for m in messages)
+        # Its review mode has a conversation of its own, in which it only
+        # reviews.
+        reviewing = any("), in review mode." in text_of(m) for m in messages)
         for team, calls in scripted.items():
-            if later:
+            if later or reviewing:
                 break
             if any(f"the IC of the team {team!r}" in text_of(m) for m in messages):
                 done = sum(message.role == "tool" for message in messages)
@@ -120,19 +123,30 @@ def _scripted_org_llm(
             )
             if given < len(tasked):
                 return tool_call("msg_team", {"team": tasked[given], "text": "Begin."})
-        asked = [at for at, m in enumerate(messages) if "Review request." in text_of(m)]
+        asked = [text_of(m) for m in messages if "Review request." in text_of(m)]
         if asked:
-            # One call a turn: the teams of the request, in its order.
-            request = text_of(messages[asked[-1]])
-            waiting = re.findall(r"`review_team` for team (\S+):", request)
-            # Only its own answers count: a request may arrive in the
-            # middle of a turn, before the answer to another tool.
+            # One call a turn: every team it was asked about, in the order
+            # the work was submitted. A request may arrive in the middle of
+            # a turn, before another team's work is decided on.
+            waiting = list(
+                dict.fromkeys(
+                    team
+                    for request in asked
+                    for team in re.findall(r"`review_team` for team (\S+):", request)
+                )
+            )
+            # Each is accepted at the second call: it looked at nothing, and
+            # is told so once.
             reviewed = sum(
+                m.role == "tool" and "Accepting the work" in text_of(m)
+                for m in messages
+            )
+            calls = sum(
                 call.name == "review_team"
-                for m in messages[asked[-1] :]
+                for m in messages
                 for call in m.tool_calls or []
             )
-            if reviewed < len(waiting):
+            if reviewed < len(waiting) and calls < 2 * len(waiting):
                 return tool_call(
                     "review_team",
                     {
@@ -145,6 +159,8 @@ def _scripted_org_llm(
             return {"role": "assistant", "content": "Nothing to pass on."}
         if last.role == "user" and "Your hand-over mode has ended" in text:
             return tool_call("submit_review", {"summary": "Shown, not served."})
+        if reviewing:
+            return {"role": "assistant", "content": "Understood."}
         if last.role == "user" and "You are the IC of the team 'Checkout'" in text:
             # Its spec first: a team writes it before it works.
             return tool_call(

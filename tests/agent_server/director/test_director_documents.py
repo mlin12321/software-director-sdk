@@ -51,7 +51,12 @@ from openhands.agent_server.director.service.team_type_service import (
     DIRECTOR_TOOL_NAMES,
 )
 from openhands.sdk.errors import Invalid
-from tests.agent_server.director.conftest import DEFAULT_TYPE, RESPONSIBILITIES, SHIPPED
+from tests.agent_server.director.conftest import (
+    DEFAULT_TYPE,
+    MODES,
+    RESPONSIBILITIES,
+    SHIPPED,
+)
 
 
 NOTES = DocumentRef("services/api", "notes")
@@ -149,7 +154,9 @@ def test_the_shipped_documents_are_the_ones_the_shipped_types_keep():
     assert documents["contracts"].written_with == "write_contracts"
     for folder in org_types_folders():
         for path in folder.glob("*.yaml"):
-            kind = read_type(path, DIRECTOR_TOOL_NAMES, documents, RESPONSIBILITIES)
+            kind = read_type(
+                path, DIRECTOR_TOOL_NAMES, documents, RESPONSIBILITIES, MODES
+            )
             assert set(kind.documents) == set(documents)
             assert all(kind.documents.values())
 
@@ -194,7 +201,7 @@ def test_a_type_says_what_a_document_holds_for_it_or_takes_the_documents_own(
         "    plan: The steps, in order.\n"
     )
 
-    kind = read_type(path, DIRECTOR_TOOL_NAMES, documents, RESPONSIBILITIES)
+    kind = read_type(path, DIRECTOR_TOOL_NAMES, documents, RESPONSIBILITIES, MODES)
 
     assert kind.documents == {
         "notes": "Notes of the team.",
@@ -215,7 +222,7 @@ def test_a_type_cannot_keep_a_document_there_is_none_of(tmp_path: Path):
     )
 
     with pytest.raises(InvalidAgentType, match="no document named roadmap"):
-        read_type(path, DIRECTOR_TOOL_NAMES, {}, RESPONSIBILITIES)
+        read_type(path, DIRECTOR_TOOL_NAMES, {}, RESPONSIBILITIES, MODES)
 
 
 def test_a_document_without_a_protocol_is_a_plain_text(

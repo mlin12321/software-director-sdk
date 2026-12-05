@@ -16,7 +16,11 @@ from openhands.agent_server.director.models import (
     RecoveryKind,
     SessionTeam,
 )
-from openhands.agent_server.director.org_store import AGENT_LOST, OrgStore
+from openhands.agent_server.director.org_store import (
+    AGENT_LOST,
+    OrgStore,
+    conversations_of_agent,
+)
 from openhands.agent_server.director.run_state import (
     HELD,
     RUNNING,
@@ -44,6 +48,7 @@ STEP_NAMES: dict[str, str] = {
     "accept": "Its accepted work is merged into the team above",
     "prune": "Pruning it is finished",
     "hand_over": "What its removed teams left is handed over",
+    "start_review": "Its review mode is started",
     "land_org": "Its accepted teams become the org's",
     "close_session": "Its session is closed",
 }
@@ -82,11 +87,7 @@ def put_aside_stale(
         conversation_id
         for node in nodes.values()
         for agent in node.agents
-        for conversation_id in (
-            agent.conversation_id,
-            agent.hand_over.conversation_id if agent.hand_over else None,
-        )
-        if conversation_id is not None
+        for conversation_id in conversations_of_agent(agent)
     }
     dropped: list[RecoveryItem] = []
     for intent in run.open_intents():
@@ -148,8 +149,10 @@ def describe(
         if node is not None:
             kind = store.type_of(node)
             name = kind.title_of(roles[0] if roles else kind.writer)
-            if store.find_hand_over(conversation_id) is not None:
-                name = f"{kind.title_of(kind.writer)} in hand-over mode"
+            aside = store.find_mode(conversation_id)
+            if aside is not None:
+                called = kind.mode_called(kind.writer, aside[1])
+                name = f"{kind.title_of(kind.writer)} in {called} mode"
         status = statuses.get(UUID(conversation_id))
         if status is None:
             items.append(

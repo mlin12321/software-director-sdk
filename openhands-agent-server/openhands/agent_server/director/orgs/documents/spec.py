@@ -41,7 +41,6 @@ class SpecProtocol(DocumentProtocolBase):
     # A sub-team that knows only its own part cannot tell what matters
     # most in it.
     read_by_sub_teams: ClassVar[bool] = True
-    usable_in_hand_over: ClassVar[bool] = True
     # How a removed team worked is where the next team in its folder starts.
     stays_when_team_is_removed: ClassVar[bool] = True
     needed_before_work: ClassVar[bool] = True

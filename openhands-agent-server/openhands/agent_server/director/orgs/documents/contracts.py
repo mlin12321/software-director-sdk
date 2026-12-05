@@ -55,7 +55,6 @@ class ContractsProtocol(DocumentProtocolBase):
     read_by_sub_teams: ClassVar[bool] = True
     # Contracts that name teams which are gone are restated where what
     # those left is passed on.
-    usable_in_hand_over: ClassVar[bool] = True
     waits_for_team_changes: ClassVar[bool] = True
     # Sub-teams cannot see each other's work: what they must keep between
     # them has to be there before they are.

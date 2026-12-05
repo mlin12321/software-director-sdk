@@ -172,7 +172,8 @@ class Scope:
         writes: Whether it works in that folder from a shell. Without it
             the shell and the agent's git open nothing for writing.
         edits: Whether its file tools may change a file at all.
-        aside: A side conversation, which changes no file anywhere.
+        aside: The side conversation of a mode, which changes no file but
+            those of a merge laid out for it to finish.
         branch: The branch its work is taken from, in a checkout the
             director made for it; '' where the checkout is someone else's
             and may be on any branch.

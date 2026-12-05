@@ -124,6 +124,18 @@ class MessageDeliveryService:
             # Not started yet, or gone: asked for again when it is written to.
             self.org_state.run_state().unmark(JOINED, conversation_id)
 
+    def _agent_of(self, conversation_id: str) -> tuple[SessionTeam, str] | None:
+        """The team and member a conversation is of: an agent's own, or the
+        side conversation of a mode of the member that works in the folder."""
+        store = self.org()
+        found = store.find_by_conversation(conversation_id)
+        if found is not None:
+            return found
+        aside = store.find_mode(conversation_id)
+        if aside is None:
+            return None
+        return aside[0], self.team_types.team(aside[0]).writer
+
     def post(self, conversation_id: str, text: str, *, at_once: bool = False) -> None:
         """Record a message to an agent, then deliver it. Safe from any
         thread. While the org is paused the message waits.
@@ -136,7 +148,7 @@ class MessageDeliveryService:
         """
         if not self.agent_launch.is_running:
             raise Unavailable("The director is not running agents on this server")
-        found = self.org().find_by_conversation(conversation_id)
+        found = self._agent_of(conversation_id)
         place_id = found[0].id if found else ""
         seq = self.org_state.run_state().hold(conversation_id, place_id, text)
         if at_once:
@@ -295,7 +307,7 @@ class MessageDeliveryService:
         moment something is sent to it. Its conversation says so only a
         moment later, and a second notice in between would end the turn the
         first one began."""
-        found = self.org().find_by_conversation(conversation_id)
+        found = self._agent_of(conversation_id)
         if found is None:
             return
         node, role = found
@@ -307,7 +319,7 @@ class MessageDeliveryService:
         runs its own tools."""
         if conversation_id not in self.org_state.running:
             return False
-        found = self.org().find_by_conversation(conversation_id)
+        found = self._agent_of(conversation_id)
         if found is None:
             return False
         node, role = found
@@ -316,7 +328,7 @@ class MessageDeliveryService:
     def _settles(self, conversation_id: str) -> bool:
         """Whether the agent's team is about to be changed, so that nothing
         new is started in it."""
-        found = self.org().find_by_conversation(conversation_id)
+        found = self._agent_of(conversation_id)
         return found is not None and self.is_settling(found[0].id)
 
     def is_settling(self, place_id: str) -> bool:
@@ -401,7 +413,7 @@ class MessageDeliveryService:
 
     async def send(self, conversation_id: str, text: str) -> None:
         """Deliver a message as part of a step, in its place among them."""
-        found = self.org().find_by_conversation(conversation_id)
+        found = self._agent_of(conversation_id)
         seq = self.org_state.run_state().hold(
             conversation_id, found[0].id if found else "", text
         )

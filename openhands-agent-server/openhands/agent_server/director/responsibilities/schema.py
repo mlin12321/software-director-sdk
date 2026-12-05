@@ -64,6 +64,14 @@ class Responsibility(BaseModel):
         ),
     )
     permissions: Permissions = Field(default_factory=Permissions)
+    modes: list[str] = Field(
+        default_factory=list,
+        description=(
+            "The modes its holder has, by the name of each: the side "
+            "conversations the director starts for it beside the one it "
+            "works in."
+        ),
+    )
     held_by: Literal["one", "any"] = Field(
         default="one",
         description=(
