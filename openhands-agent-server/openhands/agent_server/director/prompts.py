@@ -44,9 +44,13 @@ _BASICS = (
 
 # What the member that works in the folder does, and what the member that
 # reviews the teams below does. In most types they are one member, and the
-# two read as one part, in this order. A part marked True is only for a
-# team that may have sub-teams.
-_PARTS: tuple[tuple[Literal["writer", "reviewer"], bool, str], ...] = (
+# two read as one part, in this order: that member then reviews in review
+# mode, a side conversation of its own, and its part says so (`reviews_aside`)
+# where a member that only reviews is told how (`reviews`). A part marked
+# True is only for a team that may have sub-teams.
+_PARTS: tuple[
+    tuple[Literal["writer", "reviews", "reviews_aside", "reviewer"], bool, str], ...
+] = (
     (
         "writer",
         False,
@@ -73,7 +77,7 @@ _PARTS: tuple[tuple[Literal["writer", "reviewer"], bool, str], ...] = (
   It answers through its work or an escalation, not a message.""",
     ),
     (
-        "reviewer",
+        "reviews",
         True,
         """\
 - Review what sub-teams submit with `review_team`.
@@ -81,6 +85,16 @@ _PARTS: tuple[tuple[Literal["writer", "reviewer"], bool, str], ...] = (
   the teams beside it may still work. You may end your turn without
   deciding, to compare it with what another sub-team will submit: the next
   request names what still waits for you.""",
+    ),
+    (
+        "reviews_aside",
+        True,
+        """\
+- What sub-teams submit is reviewed in your review mode: a conversation of
+  your own beside this one, with a context of its own, in which you only
+  review. The runtime starts it when work first waits for it and asks it as
+  soon as a sub-team submits. You are told here what it decided; accepted
+  work is merged into your checkout.""",
     ),
     (
         "writer",
@@ -175,11 +189,20 @@ def org_protocol(names: Names, rules: Sequence[Mapping[str, str]] = ()) -> str:
     ]
     basics += _rules_for(rules, "everyone", words)
     parts = (
-        [(names.writer, ("writer", "reviewer"))]
+        [
+            (
+                names.writer,
+                (
+                    "writer",
+                    "reviews_aside" if names.reviews_in_mode else "reviews",
+                    "reviewer",
+                ),
+            )
+        ]
         if names.reviews_own and names.splits
         else [(names.writer, ("writer",))]
         if names.reviews_own
-        else [(names.writer, ("writer",)), (names.reviewer, ("reviewer",))]
+        else [(names.writer, ("writer",)), (names.reviewer, ("reviews", "reviewer"))]
     )
     lines = [
         "<ORG_PROTOCOL>",
@@ -234,6 +257,36 @@ run commands that change the repository. Only `read_team_context` and
 
 # Whom a document's `rules` say something to in a hand-over conversation.
 HAND_OVER = "hand_over"
+
+REVIEW_ROLE = """\
+<ORG_ROLE>
+You are your team's {writer} in review mode: a side conversation in which you
+review what the teams below submit, and do nothing else. It has a context of
+its own. Your main conversation carries on with the team's work and sees
+nothing of this one, and you see nothing of it: the work is judged by what
+was asked and by what your team keeps, not by how it came about.
+- Decide each request with `review_team`: accept, saying in `checked` what
+  was asked and where you found it done, or reject with what must change.
+- You are asked as soon as a sub-team submits, while the teams beside it may
+  still work. You may end your turn without deciding, to compare it with
+  what another sub-team will submit: the next request names what still waits
+  for you.
+- Read and run what you need to judge the work. Change no file: the runtime
+  refuses it, and your team's checkout may be read-only to your shell. A
+  check that has to write there (a build, a cache), run on a copy outside
+  it. Only a merge that does not go through by itself is laid out for you,
+  with the files named: edit only those there, then accept again.
+- Your main conversation is told what you decide. Tasks, teams and
+  escalations are its to deal with: of the director's tools only
+  `read_team_context` and `review_team` work here.
+</ORG_ROLE>"""
+
+# What each mode of a member tells it in the side conversation of that mode,
+# with whom a document's `rules` say something to there.
+MODE_ROLES = {
+    "hand_over": (HAND_OVER, HAND_OVER_ROLE),
+    "review": ("reviewer", REVIEW_ROLE),
+}
 
 
 def role_block(
@@ -684,7 +737,7 @@ def role_text(
     tools: Sequence[str] = (),
     title: str = "",
     parts: Sequence[tuple[str, str]] = (),
-    hand_over: bool = False,
+    mode: str | None = None,
     own: str = "",
     rules: Sequence[Mapping[str, str]] = (),
 ) -> str:
@@ -704,14 +757,15 @@ def role_text(
         parts: What each of its responsibilities tells it where it is,
             with the name the rules of a document speak to its holder
             under (``Member.said``).
-        hand_over: Whether it is a hand-over conversation.
+        mode: The mode whose side conversation it is told in (`hand_over`
+            or `review`); None for an agent's main conversation.
         own: What its type says of its part, in the type's own words.
         rules: What each document its team keeps says of itself.
     """
-    texts = [(HAND_OVER, HAND_OVER_ROLE)] if hand_over else list(parts)
+    texts = [MODE_ROLES[mode]] if mode is not None else list(parts)
     said = [org_protocol(names, rules)]
     said += [role_block(whom, text, names, rules) for whom, text in texts]
-    if not works and not hand_over and not texts:
+    if not works and mode is None and not texts:
         said.append(
             f"You are the {title} of your team. You write no files. What you "
             "do, you do with these tools of the director: "
@@ -760,6 +814,91 @@ def hand_over_brief(
         "done, end with a line or two on what you gave to whom.",
     ]
     return "\n".join(lines)
+
+
+def review_brief(
+    place: SessionTeam,
+    documents: Sequence[tuple[str, str]],
+    context: str = "",
+    *,
+    role: str = "",
+    own: str = "",
+    names: Names,
+) -> str:
+    """The first message of a review conversation: a side conversation of a
+    team's IC that knows nothing but what this gives it. What it is to
+    review follows, a request at a time.
+
+    Args:
+        role: How the org works and what this conversation is for.
+        own: What its team's type says of reviewing.
+        documents: What its team's documents say, as each has it said.
+        context: The rest of the team's context, as the agent is to read it.
+    """
+    lines = [
+        f"{DIRECTOR_PREFIX} You are the {names.writer} of the team {place.title!r} (id "
+        f"{place.id}), in review mode.",
+        "This side conversation was started to review what the teams below "
+        "yours submit. It has a context of its own. Your main conversation "
+        "carries on with the team's work and sees nothing of this one, and "
+        "you see nothing of it: what follows is everything you are given.",
+        f"Folder of your team: {place.boundary.path or 'the repository'}",
+        *(["", role] if role else []),
+        *(["", own] if own else []),
+        "",
+        "What your team works to, which the work below is to fit:",
+        *_of_the_team(documents, context),
+        "",
+        "Wait until a review is asked of you: each request says what was "
+        "submitted and how to read it.",
+    ]
+    return "\n".join(lines)
+
+
+REVIEW_WAITS = (
+    "Work a team below yours submitted waits for a review. It is reviewed in "
+    "your review mode, a conversation of your own beside this one, which has "
+    "been asked. You are told here what it decides."
+)
+
+REVIEW_MODE_FAILED = (
+    "Your review mode could not be started, so the work "
+    "your sub-teams submitted waits unreviewed. It is started again when "
+    "the next team submits."
+)
+
+
+def review_decided(
+    team: SessionTeam,
+    accepted: bool,
+    said: str,
+    findings: Sequence[ReviewFinding] = (),
+) -> str:
+    """What an IC is told in its main conversation of what its review mode
+    decided about the work of a team below.
+
+    Args:
+        said: What the review found done, of accepted work.
+        findings: What must change, of work sent back.
+    """
+    if accepted:
+        return (
+            "In review mode you accepted the work of "
+            f"{team.title!r} (id {team.id}). It is being merged into your "
+            "checkout; you are told if it cannot be. What the review found "
+            f"done: {said.strip()}\n"
+            "Take it into your own work, then give the team its next task or "
+            "tell it that its part is done."
+        )
+    return "\n".join(
+        [
+            "In review mode you sent the work of "
+            f"{team.title!r} (id {team.id}) back to it, with what must change:",
+            *_finding_lines(findings),
+            "The team goes on with that and submits again; nothing is "
+            "asked of you here.",
+        ]
+    )
 
 
 def brief(
@@ -812,7 +951,7 @@ def brief(
     return "\n".join(lines)
 
 
-def _finding_lines(findings: list[ReviewFinding]) -> list[str]:
+def _finding_lines(findings: Sequence[ReviewFinding]) -> list[str]:
     lines = []
     for finding in findings:
         where = finding.path + (f":{finding.line}" if finding.line else "")

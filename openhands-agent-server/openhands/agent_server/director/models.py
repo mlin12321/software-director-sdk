@@ -60,13 +60,29 @@ class Boundary(BaseModel):
     )
 
 
-class HandOverMode(BaseModel):
-    """An IC in hand-over mode: beside its main conversation it has one the
-    director started to pass on what removed teams left. That conversation
-    has a context of its own and does none of the team's work."""
+class SideConversation(BaseModel):
+    """A mode of an agent: a conversation the director started beside its
+    main one for one kind of job. It has a context of its own, does none of
+    the team's work in its folder, and is paused, run again and followed as
+    the agent's main conversation is."""
 
     conversation_id: str
     status: str
+
+
+class HandOverMode(SideConversation):
+    """An IC in hand-over mode: beside its main conversation it has one the
+    director started to pass on what removed teams left."""
+
+
+class ReviewMode(SideConversation):
+    """An IC in review mode: beside its main conversation it has one in
+    which it reviews what the teams below submit, so that the work is
+    judged by a reading of the task that is not the one it was built to."""
+
+
+# The modes an agent may be in, by the field of `AgentRef` that holds each.
+MODES = ("hand_over", "review")
 
 
 class AgentRef(BaseModel):
@@ -78,6 +94,13 @@ class AgentRef(BaseModel):
         description=(
             "Set on an IC that is, or last was, in hand-over mode: the side "
             "conversation of its latest hand-over and how that stands."
+        ),
+    )
+    review: ReviewMode | None = Field(
+        default=None,
+        description=(
+            "Set on an IC that reviews the work of the teams below in review "
+            "mode: the side conversation it does so in and how that stands."
         ),
     )
     conversation_id: str | None = Field(
@@ -107,6 +130,13 @@ class AgentRef(BaseModel):
             "`acp` agent left on its own default, and until the agent started."
         ),
     )
+
+
+def modes_of(agent: "AgentRef") -> list[tuple[str, SideConversation]]:
+    """The modes ``agent`` is or was in, each with its side conversation."""
+    return [
+        (name, mode) for name in MODES if (mode := getattr(agent, name)) is not None
+    ]
 
 
 class EscalationHandoff(BaseModel):

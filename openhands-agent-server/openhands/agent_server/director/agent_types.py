@@ -65,6 +65,11 @@ _HELD_BY_ONE_WITH_SUB_TEAMS = ("review_team", "propose_teams", "approve_teams")
 _LEAD_HELD_BY_ONE_WITH_SUB_TEAMS = ("review_team", "settle_teams")
 
 
+# The director's tools that work only in the review mode of a member that
+# reviews in it, not in its main conversation.
+REVIEW_MODE_TOOLS = ("review_team",)
+
+
 class InvalidAgentType(ValueError):
     """A type's file does not say what a type may say."""
 
@@ -104,6 +109,7 @@ class Names:
     writers: str = ""
     managers: str = ""
     splits: bool = True
+    reviews_in_mode: bool = False
     members: tuple[str, ...] = ()
     above_writer: str = ""
     above_reviewer: str = ""
@@ -192,6 +198,15 @@ class ReviewTexts(BaseModel):
         description=(
             "The name of a public skill to check the work by, such as "
             "'codereview'. It is put before `checklist`."
+        ),
+    )
+    in_mode: bool = Field(
+        default=False,
+        description=(
+            "Whether the member that works in the folder reviews the teams "
+            "below in review mode: a side conversation of its own, with a "
+            "context of its own, that changes no file. Only where that "
+            "member is also the one that reviews."
         ),
     )
 
@@ -519,6 +534,7 @@ class TeamTemplate(BaseModel):
             writers=self.agents[writer].plural,
             managers=self.agents[manager].plural,
             splits=self.splits,
+            reviews_in_mode=self.review.in_mode and self.splits and reviewer == writer,
             members=tuple(does(name) for name in self.agents),
         )
 
@@ -548,12 +564,25 @@ class TeamTemplate(BaseModel):
         found = self.agents.get(member)
         return (found.title if found else "") or member
 
-    def text_for(self, role: str) -> str:
+    def text_for(self, role: str, mode: str | None = None) -> str:
         """What the member ``role`` of a team of this type is told, as one
-        block; '' when the type says nothing to it."""
+        block; '' when the type says nothing to it.
+
+        Args:
+            mode: `review` for what it is told in its review mode: what the
+                team keeps and what reviewing means for it, not how it
+                works. None for its main conversation, which is told
+                nothing of the tools that work only in a mode.
+        """
         lines: list[str] = []
         member = self.agents.get(role)
-        said = member.text.strip() if member else ""
+        said = member.text.strip() if member and mode != "review" else ""
+        aside = REVIEW_MODE_TOOLS if self.names.reviews_in_mode else ()
+        actions = {
+            name: text
+            for name, text in self.actions.items()
+            if (name in aside if mode == "review" else name not in aside)
+        }
         if said:
             lines.append(said)
         if self.documents:
@@ -562,11 +591,9 @@ class TeamTemplate(BaseModel):
                 f"- {name}: {(text or '').strip()}"
                 for name, text in self.documents.items()
             ]
-        if self.actions:
+        if actions:
             lines += ["", "What the director's tools mean for your team:"]
-            lines += [
-                f"- `{name}`: {text.strip()}" for name, text in self.actions.items()
-            ]
+            lines += [f"- `{name}`: {text.strip()}" for name, text in actions.items()]
         body = "\n".join(lines).strip()
         if not body:
             return ""

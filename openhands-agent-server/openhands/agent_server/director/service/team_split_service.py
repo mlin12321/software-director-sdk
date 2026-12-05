@@ -420,9 +420,8 @@ class TeamSplitService:
             for below_id, home in moves.items():
                 below, above = store.place(below_id), store.place(home)
                 if below and above and below.review and below.review.state == "pending":
-                    self.team_messaging.tell(
+                    self.team_messaging.tell_reviewer(
                         home,
-                        self.team_types.team(above).reviewer,
                         review_request(
                             below,
                             below.review,

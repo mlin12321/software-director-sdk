@@ -56,6 +56,7 @@ from tests.agent_server.director.conftest import (
     propose_and_approve,
     proposing,
     record_of,
+    reviewer,
     run_git,
     split_root,
     started,
@@ -271,10 +272,13 @@ async def test_work_a_kept_sub_team_had_in_review_goes_to_the_ic_it_now_reports_
     await use(service, ic(service), ProposeTeamsTool, SERVICES)
     await use(service, manager(service), ApproveTeamsTool, APPROVE)
 
-    # The request is the first thing sent to the new team, so it starts it.
-    [request] = [
+    # The work that waits is the first thing the new team is told of, so it
+    # starts it; the request goes to its review mode.
+    [briefing] = [
         s.task for s in launcher.derived if s.title == "Services · Checkout (IC)"
     ]
+    assert "waits for a review" in briefing
+    [request] = launcher.messages_to(reviewer(service, "services"))
     assert "Review request" in request and node(service, DB).id in request
     await service.aclose()
 
@@ -558,7 +562,9 @@ async def test_a_team_given_no_task_owes_nothing(
 
     # The review of the team that works does not wait for the one that was
     # never started.
-    assert any("Review request" in text for text in launcher.messages_to(ic(service)))
+    assert any(
+        "Review request" in text for text in launcher.messages_to(reviewer(service))
+    )
     assert node(service, "apps.web").agents == []
 
 

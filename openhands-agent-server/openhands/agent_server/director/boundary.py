@@ -56,7 +56,7 @@ def worded(denied: Denied, scope: Scope, *, names: Names) -> str:
             )
         case "aside":
             return (
-                f"In hand-over mode you do not edit files, so {path!r} was not "
+                f"This side conversation edits no files, so {path!r} was not "
                 "changed. Leave changes to your main conversation."
             )
         case "reads_only":

@@ -29,7 +29,11 @@ from openhands.agent_server.director.models import (
     SessionTeam,
     TeamEnforcement,
 )
-from openhands.agent_server.director.org_store import OrgStore, is_division_lead
+from openhands.agent_server.director.org_store import (
+    OrgStore,
+    conversations_of,
+    is_division_lead,
+)
 from openhands.agent_server.director.prompts import NEED_WRITE
 from openhands.agent_server.director.remembered import RememberedFile
 from openhands.agent_server.director.run_state import MERGING, RunState
@@ -236,16 +240,21 @@ class AgentConfinementService:
             self.environment.checkouts.drop_merge(self.repo_dir(), Path(merge.where))
             self.run_state().unmark(MERGING, place_id)
 
-    def scope_of(
-        self, place: SessionTeam, role: str, hand_over: str | None = None
-    ) -> Scope:
+    def scope_of(self, place: SessionTeam, role: str, mode: str | None = None) -> Scope:
         """What an agent of ``place`` may write.
 
         Args:
-            hand_over: The IC's hand-over conversation, when the scope is
-                that conversation's and not the IC's own.
+            mode: The mode of the IC (`hand_over` or `review`) when the
+                scope is that of the mode's side conversation and not the
+                IC's own.
         """
         store = self.org()
+        aside = mode is not None
+        # Where the IC reviews in review mode, that conversation is the
+        # reviewer: it alone finishes a merge that is laid out.
+        reviews = (
+            mode == "review" if self.team_types.reviews_in_mode(place) else not aside
+        )
         children = store.below(place.id)
         # What it may write follows from what its responsibilities permit
         # it, not from which member it is; how it is held to that is the
@@ -264,6 +273,7 @@ class AgentConfinementService:
                     where=merge.where,
                     files=tuple(merge.files),
                     own=role == reviewer
+                    and reviews
                     and team is not None
                     and team.parent_id == place.id,
                 )
@@ -272,7 +282,7 @@ class AgentConfinementService:
             place,
             started,
             # A hand-over conversation is no agent of the place.
-            checkout="" if hand_over else place.worktree_path,
+            checkout="" if mode == "hand_over" else place.worktree_path,
             edits=permitted.writes_in_folder,
         )
         repo_checkout = self.environment.checkouts.root_of(str(self.repo_dir()))
@@ -282,9 +292,9 @@ class AgentConfinementService:
             # at a Division Lead place it only reviews, in the human's own
             # checkout.
             writes=permitted.writes_in_folder
-            and hand_over is None
+            and not aside
             and not is_division_lead(place),
-            aside=hand_over is not None,
+            aside=aside,
             # The repository's own checkout is the human's, on whatever
             # branch they have it.
             branch=place.branch or ""
@@ -296,7 +306,7 @@ class AgentConfinementService:
             hidden=tuple(child.boundary.path for child in children),
             merges=tuple(merges),
             merge_root=str(self.merges_for(place.id))
-            if role == reviewer and hand_over is None
+            if role == reviewer and reviews
             else "",
         )
 
@@ -313,7 +323,7 @@ class AgentConfinementService:
         return self._confinement().check(scope, tool_name, action)
 
     def confine(
-        self, place_id: str, role: str | None = None, hand_over: str | None = None
+        self, place_id: str, role: str | None = None, aside: str | None = None
     ) -> ToolParams | None:
         """Write the shell an agent's terminal starts.
 
@@ -330,11 +340,15 @@ class AgentConfinementService:
             return None
         team = self.team_types.team(place)
         role = role or team.writer
-        conversation_id = hand_over or team.conversation(role)
+        conversation_id = aside or team.conversation(role)
         if conversation_id is None:
             return None
+        found = self.org().find_mode(aside) if aside else None
+        # A side conversation the org does not know is held as the most
+        # confined of them.
+        mode = found[1] if found else "hand_over" if aside else None
         return self._confinement().confine(
-            conversation_id, self.scope_of(place, role, hand_over)
+            conversation_id, self.scope_of(place, role, mode)
         )
 
     def confine_all(self) -> None:
@@ -344,13 +358,17 @@ class AgentConfinementService:
             for agent in node.agents:
                 try:
                     self.confine(node.id, agent.role)
+                    if agent.review is not None:
+                        # Its review conversation finishes the merges that
+                        # are laid out, which its shell is given as they come.
+                        self.confine(node.id, agent.role, agent.review.conversation_id)
                 except (EnvironmentFailed, OSError):
                     logger.exception("Could not write the shell of team %s", node.id)
 
     def forget_shells(self, team: SessionTeam) -> None:
         """Remove what the shells of a team's agents were made of."""
         self._confinement().forget(
-            [agent.conversation_id for agent in team.agents if agent.conversation_id],
+            conversations_of([team]),
             Path(team.worktree_path),
         )
 
@@ -455,10 +473,12 @@ class AgentConfinementService:
         if found is not None:
             scope = self.scope_of(*found)
         else:
-            aside = store.find_hand_over(str(conversation_id))
+            aside = store.find_mode(str(conversation_id))
             scope = (
                 self.scope_of(
-                    aside, self.team_types.team(aside).writer, str(conversation_id)
+                    aside[0],
+                    self.team_types.team(aside[0]).writer,
+                    aside[1],
                 )
                 if aside
                 else None

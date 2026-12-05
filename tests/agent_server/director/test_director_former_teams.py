@@ -646,7 +646,7 @@ async def test_a_hand_over_conversation_hands_over_and_writes_the_spec_and_no_mo
         assert answer.is_error and "for the hand-over alone" in answer.text
     assert node(service, API).agents == []
     refusal = attempt(service, side, "file_editor", create("README.md"))
-    assert refusal is not None and "In hand-over mode you do not edit files" in refusal
+    assert refusal is not None and "This side conversation edits no files" in refusal
 
 
 async def test_the_ic_is_told_what_its_hand_over_conversation_did_when_it_ends(

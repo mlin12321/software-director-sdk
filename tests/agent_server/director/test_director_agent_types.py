@@ -46,6 +46,7 @@ from tests.agent_server.director.conftest import (
     node,
     org_config,
     proposing,
+    reviewer,
     root_conversation,
     split_into_typed_teams,
     tasked,
@@ -184,7 +185,9 @@ async def test_work_is_written_up_and_reviewed_as_the_reviewed_teams_type_says(
     assert "account of your tables" in asked[str(ic(service, "tables"))]
     assert "pull request description" in asked[str(ic(service, "harness"))]
     both = "\n".join(
-        text for text in launcher.messages_to(ic(service)) if "Review request" in text
+        text
+        for text in launcher.messages_to(reviewer(service))
+        if "Review request" in text
     )
     tables = both[both.index("Team 'Tables'") :].split("Review request")[0]
     harness = both[both.index("Team 'Harness'") :].split("Review request")[0]

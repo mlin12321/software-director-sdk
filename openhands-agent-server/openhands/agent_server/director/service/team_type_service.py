@@ -10,6 +10,7 @@ from pathlib import Path
 from openhands.agent_server.director import bugbot
 from openhands.agent_server.director.agent_types import (
     DEFAULT_TYPE,
+    REVIEW_MODE_TOOLS,
     TYPES_FOLDER,
     Names,
     TeamTemplate,
@@ -34,6 +35,7 @@ from openhands.agent_server.director.org import org_types_folders
 from openhands.agent_server.director.org_store import (
     OrgStore,
     is_division_lead,
+    review_mode_of,
     team_ref,
 )
 from openhands.agent_server.director.orgs import (
@@ -84,6 +86,8 @@ _TOOLS_NO_TYPE_REMOVES = ("read_team_context", "raise_escalation", "submit_revie
 # What the member that takes over what a removed team left is offered,
 # beside the tools of the documents it may write while it does.
 _HAND_OVER_TOOLS = ("read_team_context", "hand_over")
+# What the member that reviews in review mode is offered there.
+_REVIEW_TOOLS = ("read_team_context", *REVIEW_MODE_TOOLS)
 
 
 @dataclass
@@ -238,6 +242,19 @@ class TeamTypeService:
             if protocol.usable_in_hand_over
         )
 
+    @property
+    def review_tools(self) -> tuple[str, ...]:
+        """What the member that reviews the teams below in review mode is
+        offered in the conversation it does so in."""
+        return _REVIEW_TOOLS
+
+    def reviews_in_mode(self, place: SessionTeam) -> bool:
+        """Whether the work of the teams below ``place`` is reviewed in the
+        review mode of its IC: where its type says so (`review.in_mode`).
+        A team that only reviews the work of a session has a member for
+        that alone."""
+        return self.type_of(place).names.reviews_in_mode and not is_division_lead(place)
+
     def type_of(self, node: OrgNodeInput) -> TeamTemplate:
         """The type of a team. A team whose type the director no longer
         finds is told as the default type is."""
@@ -263,7 +280,12 @@ class TeamTypeService:
         return team.conversation(team.writer)
 
     def reviewer_conversation(self, place: SessionTeam) -> str | None:
-        """The conversation of the member the teams below turn to."""
+        """The conversation in which the work of the teams below is
+        reviewed: that of the member that reviews, or the one of its review
+        mode where it reviews in that."""
+        if self.reviews_in_mode(place):
+            mode = review_mode_of(place)
+            return mode.conversation_id if mode is not None else None
         team = self.team(place)
         return team.conversation(team.reviewer)
 
@@ -278,10 +300,12 @@ class TeamTypeService:
             return ()
         if is_division_lead(place):
             return found.offered(lead=True)
+        aside = REVIEW_MODE_TOOLS if self.reviews_in_mode(place) else ()
         return tuple(
             name
             for name in found.offered()
-            if name not in kind.omit_tools or name in _TOOLS_NO_TYPE_REMOVES
+            if (name not in kind.omit_tools or name in _TOOLS_NO_TYPE_REMOVES)
+            and name not in aside
         )
 
     def reader_of(self, node: OrgNodeInput) -> Reader:

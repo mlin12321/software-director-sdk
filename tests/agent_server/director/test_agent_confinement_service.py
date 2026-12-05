@@ -126,7 +126,7 @@ def test_a_hand_over_conversation_changes_no_file(
     a = place(confinement, "a")
     writer = confinement.team_types.team(a).writer
 
-    scope = confinement.scope_of(a, writer, hand_over=str(uuid4()))
+    scope = confinement.scope_of(a, writer, "hand_over")
 
     assert scope.aside and not scope.writes
     assert scope.merge_root == ""
@@ -145,12 +145,16 @@ def test_only_the_reviewer_of_the_team_above_finishes_a_teams_merge(repo: Path):
     run.mark(MERGING, a.id, merge.model_dump_json())
     team = confinement.team_types.team(root)
 
-    reviewing = confinement.scope_of(root, team.reviewer)
+    reviewing = confinement.scope_of(root, team.reviewer, "review")
+    working = confinement.scope_of(root, team.reviewer)
     elsewhere = confinement.scope_of(a, confinement.team_types.team(a).reviewer)
 
     assert [area.own for area in reviewing.merges] == [True]
     assert [area.own for area in elsewhere.merges] == [False]
     assert reviewing.merge_root == str(confinement.merges_for(root.id))
+    # It reviews in review mode: where it works it finishes no merge.
+    assert reviewing.aside and not reviewing.writes
+    assert working.merge_root == "" and not any(a.own for a in working.merges)
 
 
 def test_without_a_sandbox_file_tools_are_checked_and_own_tools_are_not_held(

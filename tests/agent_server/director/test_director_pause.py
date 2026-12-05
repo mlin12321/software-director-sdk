@@ -75,6 +75,7 @@ from tests.agent_server.director.conftest import (
     org_gains,
     path_of,
     record_of,
+    reviewer,
     run_git,
     session_accepted,
     sets_up_jobs,
@@ -439,7 +440,9 @@ async def test_a_review_request_cut_off_by_a_crash_reaches_the_reviewer_once(
     review = node(second, "services.api").review
     assert review is not None and review.state == "pending"
     asked = "\n".join(
-        text for text in launcher.messages_to(ic(second)) if "Review request" in text
+        text
+        for text in launcher.messages_to(reviewer(second))
+        if "Review request" in text
     )
     # Each went when its team submitted, and neither twice: the one the
     # crash cut off goes after it, and names the other as still to decide.

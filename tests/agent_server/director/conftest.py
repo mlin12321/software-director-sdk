@@ -19,6 +19,7 @@ from openhands.agent_server.conversation_service import (
 from openhands.agent_server.director import agent_actions
 from openhands.agent_server.director.agent_types import (
     DEFAULT_TYPE,
+    REVIEW_MODE_TOOLS,
     TeamTemplate,
     load_types,
 )
@@ -731,8 +732,11 @@ def shipped_type(node: OrgNodeInput) -> TeamTemplate:
 
 
 def shipped_tools(member: str) -> tuple[str, ...]:
-    """The tools a member of a team of the default type has."""
-    return SHIPPED[DEFAULT_TYPE].agents[member].offered()
+    """The tools a member of a team of the default type has where it
+    works: not the ones of its review mode."""
+    kind = SHIPPED[DEFAULT_TYPE]
+    aside = REVIEW_MODE_TOOLS if kind.names.reviews_in_mode else ()
+    return tuple(name for name in kind.agents[member].offered() if name not in aside)
 
 
 def members_yaml(ic: str = "", manager: str = "") -> str:
@@ -805,6 +809,19 @@ def _spec_before_work(service: DirectorService, conversation_id: str) -> None:
     session_spec(service, place)
 
 
+def reviewing(service: DirectorService, conversation_id: str) -> str:
+    """The conversation an IC decides reviews in: the one of its review
+    mode where its team reviews in that, else ``conversation_id``."""
+    found = service.org_load.org.find_by_conversation(conversation_id)
+    if found is None or not service.team_types.reviews_in_mode(found[0]):
+        return conversation_id
+    place, member = found
+    if member != service.team_types.team(place).writer:
+        return conversation_id
+    # Before a review was asked of it, it has no review mode to decide in.
+    return service.team_types.reviewer_conversation(place) or conversation_id
+
+
 async def use(
     service: DirectorService,
     conversation_id: str | None,
@@ -819,6 +836,8 @@ async def use(
     tool with ``call_tool``.
     """
     assert conversation_id is not None
+    if tool.name == "review_team":
+        conversation_id = reviewing(service, conversation_id)
     if tool.name in ("propose_teams", "submit_review"):
         _spec_before_work(service, conversation_id)
     if tool.name == "propose_teams":
@@ -1079,10 +1098,18 @@ async def reviewer_wakes(
     await service.work_queue.settled()
 
 
+def reviewer(service: DirectorService, node_id: str = "root") -> str | None:
+    """The conversation the work of the teams below a team is reviewed in:
+    the review mode of its IC, once a review was asked of it."""
+    return service.team_types.reviewer_conversation(node(service, node_id))
+
+
 def requests(service: DirectorService, launcher: FakeLauncher) -> list[str]:
-    """The review requests the top team's IC got."""
+    """The review requests the top team's IC got, in its review mode."""
     return [
-        text for text in launcher.messages_to(ic(service)) if "Review request" in text
+        text
+        for text in launcher.messages_to(reviewer(service))
+        if "Review request" in text
     ]
 
 

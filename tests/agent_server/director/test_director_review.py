@@ -53,6 +53,7 @@ from tests.agent_server.director.conftest import (
     proposing,
     reject,
     requests,
+    reviewer,
     reviewer_wakes,
     root_conversation,
     run_git,
@@ -107,7 +108,7 @@ async def test_submitted_work_goes_to_the_ic_above_with_the_teams_own_account(
     assert api.status == "done"
     assert api.review is not None
     assert (api.review.state, api.review.round) == ("pending", 1)
-    request = launcher.messages_to(ic(service))[-1]
+    request = launcher.messages_to(reviewer(service))[-1]
     assert api.review.description == ACCOUNT
     assert "Review request" in request and "Endpoint shipped." in request
     assert f"git diff {base} HEAD -- services/api" in request
@@ -145,7 +146,7 @@ async def test_a_review_request_says_when_the_team_gave_no_account(
 
     review = node(service, "services.api").review
     assert review is not None and review.description == ""
-    request = launcher.messages_to(ic(service))[-1]
+    request = launcher.messages_to(reviewer(service))[-1]
     assert "gave no account" in request and INSTRUCTIONS in request
 
 
@@ -179,7 +180,7 @@ async def test_review_instructions_are_never_fetched_on_the_event_loop(
         await use(service, ic(service, "services.api"), SubmitReviewTool, DONE)
         await service.work_queue.settled()
 
-        assert INSTRUCTIONS in launcher.messages_to(ic(service))[-1]
+        assert INSTRUCTIONS in launcher.messages_to(reviewer(service))[-1]
         assert fetched_on and loop_thread not in fetched_on
     finally:
         await service.aclose()
@@ -204,7 +205,7 @@ async def test_without_review_instructions_the_team_is_only_asked_for_its_accoun
 
         asked = [WRITE_UP in question for _, question in launcher.agents_asked]
         assert asked == [True]
-        request = launcher.messages_to(ic(service))[-1]
+        request = launcher.messages_to(reviewer(service))[-1]
         assert "Review request" in request and INSTRUCTIONS not in request
     finally:
         await service.aclose()
@@ -231,7 +232,7 @@ async def test_rejected_work_goes_back_to_the_team_and_comes_again_as_a_new_roun
 
     again = node(service, "services.api").review
     assert again is not None and (again.state, again.round) == ("pending", 2)
-    assert "review round 2" in launcher.messages_to(ic(service))[-1]
+    assert "review round 2" in launcher.messages_to(reviewer(service))[-1]
 
 
 async def test_work_is_sent_back_as_often_as_its_reviewer_asks(
@@ -371,12 +372,10 @@ async def test_an_escalation_brings_the_reviews_that_wait_with_it(
         RaiseEscalationAction(category="design_decision", title="Which router?"),
     )
 
-    # The two come on their own lanes, in either order.
-    review, escalation = sorted(
-        launcher.messages_to(ic(service))[-2:], key=lambda text: "escalates" in text
-    )
-    assert "Which router?" in escalation
-    assert "Review request" in review and "Team 'API'" in review
+    # The escalation comes to the IC, the review to its review mode.
+    assert "Which router?" in launcher.messages_to(ic(service))[-1]
+    [review] = requests(service, launcher)
+    assert "Team 'API'" in review
 
 
 async def test_reviews_that_waited_through_a_pause_go_out_after_it(
@@ -401,8 +400,9 @@ async def test_only_the_ic_directly_above_reviews_and_only_work_that_waits(
 ):
     await split_root(service)
 
-    nothing_waits = await use(service, ic(service), ReviewTeamTool, accept())
+    in_main = await use(service, ic(service), ReviewTeamTool, accept())
     await api_submits(service, repo)
+    nothing_waits = await use(service, ic(service), ReviewTeamTool, accept("apps.web"))
     by_manager = await use(service, manager(service), ReviewTeamTool, accept())
     by_a_peer = await use(service, ic(service, "apps.web"), ReviewTeamTool, accept())
     without_findings = await use(
@@ -412,9 +412,11 @@ async def test_only_the_ic_directly_above_reviews_and_only_work_that_waits(
         ReviewTeamAction(team="services.api", decision="reject"),
     )
 
+    # Where it works it does not review: only in its review mode.
+    assert in_main.is_error and "`review_team` works only there" in in_main.text
     assert nothing_waits.is_error and "no work waiting" in nothing_waits.text
     assert by_manager.is_error and "Only the IC" in by_manager.text
-    assert by_a_peer.is_error and "not a team directly below" in by_a_peer.text
+    assert by_a_peer.is_error and "`review_team` works only there" in by_a_peer.text
     assert without_findings.is_error
     review = node(service, "services.api").review
     assert review is not None and review.state == "pending"
@@ -488,7 +490,7 @@ async def test_work_outside_the_teams_directory_goes_back_to_the_team(
     assert run_git(repo, "rev-parse", "HEAD") == head
     assert (repo / "README.md").read_text() == "ours\n"
     assert "outside apps/web" in launcher.messages_to(ic(service, "apps.web"))[-1]
-    assert "sent back" in launcher.messages_to(ic(service))[-1]
+    assert "sent back" in launcher.messages_to(reviewer(service))[-1]
 
 
 PAGE = "apps/web/page.tsx"
@@ -514,7 +516,7 @@ async def test_work_that_does_not_merge_is_merged_by_its_reviewer(
     review = node(service, "apps.web").review
     assert review is not None and review.state == "pending"
     assert run_git(repo, "rev-parse", "HEAD") == head
-    told = launcher.messages_to(ic(service))[-1]
+    told = launcher.messages_to(reviewer(service))[-1]
     assert merge.where in told and PAGE in told and "yours to finish" in told
     laid_out = Path(merge.where)
     assert "<<<<<<< " in (laid_out / PAGE).read_text()
@@ -522,8 +524,10 @@ async def test_work_that_does_not_merge_is_merged_by_its_reviewer(
     # It is laid out where the shell of the reviewer may write, and of
     # the team's agents only the reviewer's.
     root = node(service, "root")
-    opened = service.confinement.scope_of(root, "ic").merge_root
+    opened = service.confinement.scope_of(root, "ic", "review").merge_root
     assert opened and Path(opened) in laid_out.parents
+    # Not where it works: it finishes a merge in review mode alone.
+    assert service.confinement.scope_of(root, "ic").merge_root == ""
     assert service.confinement.scope_of(root, "manager").merge_root == ""
     assert service.confinement.scope_of(web, "ic").merge_root != opened
 
@@ -535,19 +539,22 @@ async def test_work_that_does_not_merge_is_merged_by_its_reviewer(
         )
         return service.confinement.guard_action(UUID(conversation or ""), event)
 
-    assert writing(ic(service), laid_out / PAGE) is None
-    refused = writing(ic(service), laid_out / "apps/web/cart.tsx")
+    assert writing(reviewer(service), laid_out / PAGE) is None
+    refused = writing(reviewer(service), laid_out / "apps/web/cart.tsx")
     assert refused is not None and "merged by itself" in refused
+    # Anywhere else its review mode changes no file.
+    elsewhere = writing(reviewer(service), repo / "apps/web/cart.tsx")
+    assert elsewhere is not None and "edits no files" in elsewhere
     other = writing(ic(service, "apps.web"), laid_out / PAGE)
     assert other is not None and "another team's reviewer" in other
 
     # It is taken only once it is finished, and as git merged the rest.
     await use(service, ic(service), ReviewTeamTool, accept("apps.web"))
-    assert "still have conflict markers" in launcher.messages_to(ic(service))[-1]
+    assert "still have conflict markers" in launcher.messages_to(reviewer(service))[-1]
     (laid_out / PAGE).write_text("ours and theirs\n")
     (laid_out / "apps/web/cart.tsx").write_text("changed\n")
     await use(service, ic(service), ReviewTeamTool, accept("apps.web"))
-    assert "not yours to change" in launcher.messages_to(ic(service))[-1]
+    assert "not yours to change" in launcher.messages_to(reviewer(service))[-1]
     assert run_git(repo, "rev-parse", "HEAD") == head
     (laid_out / "apps/web/cart.tsx").write_text("cart\n")
 
@@ -735,8 +742,9 @@ async def test_an_ic_that_changed_files_itself_submits_them_with_the_accepted_wo
     await schema_is_accepted(service, repo)
 
     assert node(service, "services.api").review is None
-    # Nothing since it was asked to review its sub-team.
-    assert "Review request" in launcher.messages_to(ic(service, "services.api"))[-1]
+    # Nothing since its review mode decided on its sub-team.
+    last = launcher.messages_to(ic(service, "services.api"))[-1]
+    assert "In review mode you accepted the work of 'Schema'" in last
     assert requests(service, launcher) == []
 
     if not committed:
@@ -761,8 +769,12 @@ async def test_work_that_comes_up_on_its_own_tells_an_ic_with_changes_of_its_own
 
     await schema_is_accepted(service, repo)
 
-    told = launcher.messages_to(ic(service))[-1]
-    assert "README.md" in told and "nobody has reviewed" in told
+    [told] = [
+        text
+        for text in launcher.messages_to(ic(service))
+        if "nobody has reviewed" in text
+    ]
+    assert "README.md" in told
 
 
 async def test_work_that_goes_up_unreviewed_is_merged_into_each_checkout_above(
@@ -839,8 +851,10 @@ async def test_work_accepted_twice_before_it_is_carried_out_goes_up_once(
     await split_api(service)
     commit(repo, "services/api/schema/order.py", "id: int\n")
     await use(service, ic(service, SCHEMA), SubmitReviewTool, DONE)
-    reviewer = ic(service, "services.api")
-    state = cast(ConversationState, SimpleNamespace(id=UUID(reviewer)))
+    api = ic(service, "services.api")
+    state = cast(
+        ConversationState, SimpleNamespace(id=UUID(reviewer(service, "services.api")))
+    )
     executor = ReviewTeamTool.create(state)[0].executor
     assert executor is not None
 
@@ -851,7 +865,7 @@ async def test_work_accepted_twice_before_it_is_carried_out_goes_up_once(
     assert again.is_error and "being accepted already" in again.text
     went_up = [
         text
-        for text in launcher.messages_to(reviewer)
+        for text in launcher.messages_to(api)
         if "changed nothing itself, so its work went up" in text
     ]
     assert len(went_up) == 1
@@ -974,5 +988,5 @@ async def test_work_is_not_accepted_once_part_of_it_is_no_longer_in_its_checkout
 
     review = node(service, API).review
     assert review is not None and review.state == "pending"
-    told = launcher.messages_to(ic(service))[-1]
+    told = launcher.messages_to(reviewer(service))[-1]
     assert "is not accepted yet" in told and "accepted work of 'Schema'" in told

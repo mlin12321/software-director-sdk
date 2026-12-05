@@ -339,7 +339,8 @@ async def test_an_agent_calls_the_directors_tools_with_its_token_alone(
 
     assert listed.status_code == 200
     tools = {tool["name"]: tool for tool in listed.json()}
-    assert {"msg_manager", "review_team"} <= set(tools)
+    # It reviews in its review mode, so `review_team` is offered only there.
+    assert {"msg_manager", "msg_team"} <= set(tools) and "review_team" not in tools
     # A Manager's tools are not offered to an IC.
     assert not {"msg_ic", "approve_teams", "prune_team"} & set(tools)
     assert "text" in tools["msg_manager"]["inputSchema"]["properties"]

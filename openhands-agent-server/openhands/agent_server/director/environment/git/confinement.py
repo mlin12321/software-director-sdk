@@ -312,7 +312,7 @@ class GitConfinement(Confinement):
         paths = written_paths(tool_name, action)
         if not paths or scope is None:
             return None
-        if scope.aside:
+        if scope.aside and not scope.merges:
             return Denied("aside", paths[0])
         top = checkout_root(scope.checkout)
         for named in paths:
@@ -332,6 +332,8 @@ class GitConfinement(Confinement):
                 relative = target.relative_to(os.path.realpath(merging.where))
                 if relative.as_posix() not in merging.files:
                     return Denied("merged_by_itself", named, files=merging.files)
+            elif scope.aside:
+                return Denied("aside", named)
             elif is_in(target, top):
                 relative = target.relative_to(top).as_posix()
                 denied = scope.refuse("" if relative == "." else relative, named)

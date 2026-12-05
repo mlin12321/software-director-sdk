@@ -29,15 +29,18 @@ from openhands.agent_server.director.models import (
     OrgNode,
     OrgNodeInput,
     Review,
+    ReviewMode,
     Session,
     SessionInput,
     SessionsEvent,
     SessionTeam,
     SessionTeamInput,
+    SideConversation,
     SnapshotEvent,
     Stopped,
     TeamMatch,
     Usage,
+    modes_of,
 )
 from openhands.sdk.errors import Invalid, NotFound
 
@@ -115,17 +118,21 @@ def session_id_of(node: OrgNodeInput) -> str:
 
 
 def conversations_of(teams: Iterable[SessionTeam]) -> list[str]:
-    """Every conversation of ``teams``' agents, hand-over ones included."""
+    """Every conversation of ``teams``' agents, those of their modes
+    included."""
     return [
         conversation_id
         for team in teams
         for agent in team.agents
-        for conversation_id in (
-            agent.conversation_id,
-            agent.hand_over.conversation_id if agent.hand_over else None,
-        )
-        if conversation_id is not None
+        for conversation_id in conversations_of_agent(agent)
     ]
+
+
+def conversations_of_agent(agent: AgentRef) -> list[str]:
+    """The conversations of one agent: its main one, once it has started,
+    and the side conversation of each mode it is in."""
+    main = [agent.conversation_id] if agent.conversation_id is not None else []
+    return main + [mode.conversation_id for _, mode in modes_of(agent)]
 
 
 def instant() -> str:
@@ -140,11 +147,25 @@ def new_agents(ic_id: UUID, member: str) -> list[AgentRef]:
     return [AgentRef(role=member, conversation_id=str(ic_id), status="idle")]
 
 
+def modes_at(place: SessionTeam) -> list[tuple[str, SideConversation]]:
+    """The modes the agents of a team are or were in, each with its side
+    conversation."""
+    return [found for agent in place.agents for found in modes_of(agent)]
+
+
 def hand_over_of(place: SessionTeam) -> HandOverMode | None:
     """The hand-over mode of the team's IC, if it is or was in it."""
     for agent in place.agents:
         if agent.hand_over is not None:
             return agent.hand_over
+    return None
+
+
+def review_mode_of(place: SessionTeam) -> ReviewMode | None:
+    """The review mode of the team's IC, once it reviewed in it."""
+    for agent in place.agents:
+        if agent.review is not None:
+            return agent.review
     return None
 
 
@@ -224,8 +245,9 @@ class OrgStore:
         self._listeners: dict[OrgListener, _Subscription] = {}
         self._change_listeners: list[Callable[[], None]] = []
         self._agents: dict[str, tuple[str, str]] = {}
-        # The hand-over conversation of each IC that has one -> its team.
-        self._hand_overs: dict[str, str] = {}
+        # The side conversation of each mode an IC is in -> its team and
+        # the mode.
+        self._modes: dict[str, tuple[str, str]] = {}
 
     def writer_of(self, node: OrgNodeInput) -> str:
         """The member of a team that works in its folder."""
@@ -546,7 +568,9 @@ class OrgStore:
 
     def is_stopped(self, conversation_id: str) -> bool:
         """Whether the agent's team, or a team above it, is stopped."""
-        found = self.find_by_conversation(conversation_id)
+        found = self.find_by_conversation(conversation_id) or self.find_mode(
+            conversation_id
+        )
         if found is None:
             return False
         node = found[0]
@@ -565,16 +589,24 @@ class OrgStore:
             place_id, role = found
             return self._places[place_id], role
 
+    def find_mode(self, conversation_id: str) -> tuple[SessionTeam, str] | None:
+        """The place whose IC has ``conversation_id`` as the side
+        conversation of a mode, and which mode that is."""
+        with self._lock:
+            found = self._modes.get(conversation_id)
+            return (self._places[found[0]], found[1]) if found is not None else None
+
     def find_hand_over(self, conversation_id: str) -> SessionTeam | None:
         """The place whose IC has ``conversation_id`` as its hand-over
         conversation."""
-        with self._lock:
-            place_id = self._hand_overs.get(conversation_id)
-            return self._places[place_id] if place_id is not None else None
+        found = self.find_mode(conversation_id)
+        return found[0] if found is not None and found[1] == "hand_over" else None
 
-    def set_hand_over(self, place_id: str, mode: HandOverMode | None) -> SessionTeam:
-        """Put a place's IC in hand-over mode, change how that stands, or
-        end it. The place's status does not follow: a hand-over says nothing
+    def set_mode(
+        self, place_id: str, name: str, mode: SideConversation | None
+    ) -> SessionTeam:
+        """Put a place's IC in the mode ``name``, change how that stands,
+        or end it. The place's status does not follow: a mode says nothing
         of how the team's work stands.
 
         Raises:
@@ -583,7 +615,7 @@ class OrgStore:
         with self._lock:
             node = self._require_place(place_id)
             agents = [
-                agent.model_copy(update={"hand_over": mode})
+                agent.model_copy(update={name: mode})
                 if agent.role == self.writer_of(node)
                 else agent
                 for agent in node.agents
@@ -591,6 +623,24 @@ class OrgStore:
             if agents == node.agents:
                 return node
             return self.update_place(place_id, agents=agents)
+
+    def set_hand_over(self, place_id: str, mode: HandOverMode | None) -> SessionTeam:
+        """Put a place's IC in hand-over mode, change how that stands, or
+        end it.
+
+        Raises:
+            NotFound: The place does not exist.
+        """
+        return self.set_mode(place_id, "hand_over", mode)
+
+    def set_review_mode(self, place_id: str, mode: ReviewMode | None) -> SessionTeam:
+        """Put a place's IC in review mode, change how that stands, or end
+        it.
+
+        Raises:
+            NotFound: The place does not exist.
+        """
+        return self.set_mode(place_id, "review", mode)
 
     def on_change(self, listener: Callable[[], None]) -> Callable[[], None]:
         """Call ``listener`` after every change to the tree.
@@ -1029,7 +1079,7 @@ class OrgStore:
             self._sessions = {}
             self._places = {}
             self._agents = {}
-            self._hand_overs = {}
+            self._modes = {}
             self.restore_sessions(kept)
             self.show_again()
 
@@ -1413,14 +1463,14 @@ class OrgStore:
             for agent in old.agents:
                 if agent.conversation_id is not None:
                     self._agents.pop(agent.conversation_id, None)
-                if agent.hand_over is not None:
-                    self._hand_overs.pop(agent.hand_over.conversation_id, None)
+                for _, mode in modes_of(agent):
+                    self._modes.pop(mode.conversation_id, None)
         if new is not None:
             for agent in new.agents:
                 if agent.conversation_id is not None:
                     self._agents[agent.conversation_id] = (new.id, agent.role)
-                if agent.hand_over is not None:
-                    self._hand_overs[agent.hand_over.conversation_id] = new.id
+                for name, mode in modes_of(agent):
+                    self._modes[mode.conversation_id] = (new.id, name)
 
     def _changed(self) -> None:
         for listener in list(self._change_listeners):

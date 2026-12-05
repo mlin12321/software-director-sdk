@@ -15,18 +15,26 @@ from openhands.agent_server.director.context import briefing_block, steady
 from openhands.agent_server.director.documents.team_documents import TeamDocuments
 from openhands.agent_server.director.environment import EnvironmentFailed
 from openhands.agent_server.director.environment.checkouts import Checkouts
-from openhands.agent_server.director.intents import Brief, LaunchMember, StartTeam
+from openhands.agent_server.director.intents import (
+    Brief,
+    LaunchMember,
+    StartReview,
+    StartTeam,
+)
 from openhands.agent_server.director.launch import StartedAgent, TeamLauncher
-from openhands.agent_server.director.models import SessionTeam
+from openhands.agent_server.director.models import ReviewMode, SessionTeam
 from openhands.agent_server.director.org_store import (
     AGENT_LOST,
     OrgStore,
     is_division_lead,
+    review_mode_of,
 )
 from openhands.agent_server.director.prompts import (
+    REVIEW_MODE_FAILED,
     brief as first_message,
     hand_over_brief,
     left_for_team,
+    review_brief,
     role_text,
 )
 from openhands.agent_server.director.run_state import TASK, TOLD, Intent
@@ -104,6 +112,9 @@ class TeamMemberStartService:
     team_summaries: TeamSummaryService
     """Writes the first headline of a team that starts."""
     work_queue: WorkQueueService
+    retry: float = 0.0
+    """How long a start the server had no room for waits before it is
+    tried once more."""
 
     async def template(self) -> str | None:
         """A conversation of the org to derive an agent from when nothing
@@ -148,7 +159,7 @@ class TeamMemberStartService:
             role=role_text(
                 self.team_types.team(place).names,
                 works=True,
-                hand_over=True,
+                mode="hand_over",
                 rules=self.team_types.document_rules(place),
             ),
             names=self.team_types.team(place).names,
@@ -205,6 +216,97 @@ class TeamMemberStartService:
             logger.exception("Could not start the hand-over of team %s", place.id)
             return False
         return True
+
+    def _review_briefing(self, place: SessionTeam) -> str:
+        """The first message of an IC's review conversation."""
+        team = self.team_types.team(place)
+        return review_brief(
+            place,
+            self.team_documents().briefed(self.team_types.reader_of(place)),
+            briefing_block(
+                self.context_of(place, team.writer),
+                self.team_documents().told(self.team_types.reader_of(place)),
+            ),
+            role=role_text(
+                team.names,
+                works=True,
+                mode="review",
+                rules=self.team_types.document_rules(place),
+            ),
+            own=self.team_types.type_of(place).text_for(team.writer, "review"),
+            names=team.names,
+        )
+
+    async def start_review(self, place: SessionTeam, conversation_id: str) -> bool:
+        """Start the review conversation of a team's IC, derived from its
+        main one. It reads the team's checkout, where what the teams below
+        submit is merged, and writes no file there.
+
+        Returns:
+            Whether it runs.
+        """
+        team = self.team_types.team(place)
+        launcher = self.launcher()
+        try:
+            if await launcher.started(UUID(conversation_id)) is not None:
+                return True
+            parent = await self.started_ic(place)
+            if parent is None:
+                raise NotFound(f"Team {place.id} has no {team.names.writer} to review")
+            text = await asyncio.to_thread(self._review_briefing, place)
+            tool_params = await asyncio.to_thread(
+                self.confinement.confine, place.id, team.writer, conversation_id
+            )
+            adapt = await asyncio.to_thread(
+                self.confinement.adapter, conversation_id, self.team_types.review_tools
+            )
+
+            async def start() -> StartedAgent:
+                return await launcher.start_derived(
+                    UUID(parent),
+                    UUID(conversation_id),
+                    title=f"{place.title} ({team.names.writer}, review)",
+                    task=text,
+                    isolation="shared",
+                    tool_params=tool_params,
+                    adapt_agent=adapt,
+                    checkout=place.worktree_path or None,
+                )
+
+            await self.start_line.when_there_is_room(place.id, start)
+            if self.org_state.paused is not None:
+                self.message_delivery.note_running(conversation_id, place.id, True)
+                await launcher.pause(UUID(conversation_id))
+        except Held:
+            raise
+        except Exception:
+            logger.exception("Could not start the review mode of team %s", place.id)
+            return False
+        return True
+
+    async def do_start_review(self, intent: Intent) -> None:
+        """Put a team's IC in review mode: start the side conversation in
+        which it reviews what the teams below submit. What it is asked
+        waits for it and follows its briefing."""
+        store = self.org()
+        place = store.place(intent.node_id)
+        conversation = intent.of(StartReview).conversation
+        mode = review_mode_of(place) if place else None
+        if place is None or mode is None or mode.conversation_id != conversation:
+            return
+        if await self.start_review(place, conversation):
+            return
+        # Once more, after what a full server is given to make room.
+        await asyncio.sleep(self.retry)
+        if await self.start_review(place, conversation):
+            return
+        # The mode stays on the IC as lost: the next request starts another.
+        store.set_review_mode(
+            place.id, ReviewMode(conversation_id=conversation, status=AGENT_LOST)
+        )
+        self.message_delivery.notify(
+            self.team_types.writer_conversation(place), REVIEW_MODE_FAILED
+        )
 
     async def brief(self, place_id: str, role: str, task: str) -> None:
         place = self.org().place(place_id)
