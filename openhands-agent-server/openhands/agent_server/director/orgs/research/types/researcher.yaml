@@ -9,6 +9,10 @@ agents:
         responsibilities:
             - writer
             - reviewer
+        modes:
+            review:
+                tools:
+                    - write_contracts
         tools:
             - report
             - write_spec

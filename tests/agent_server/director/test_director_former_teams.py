@@ -15,7 +15,6 @@ from openhands.agent_server.director.launch import StartedAgent
 from openhands.agent_server.director.models import LeftoverDocument, SplitChild
 from openhands.agent_server.director.org_store import hand_over_of, team_id_of
 from openhands.agent_server.director.prompts import (
-    HAND_OVER_ROLE,
     left_behind,
 )
 from openhands.agent_server.director.run_state import TASK
@@ -44,6 +43,7 @@ from openhands.agent_server.director_router import get_node_memory
 from openhands.sdk.conversation.state import ConversationExecutionStatus
 from tests.agent_server.director.conftest import (
     APPROVE,
+    HAND_OVER_ROLE,
     ORG_PROTOCOL,
     PRUNE_API,
     SPLIT_CONTRACTS,
@@ -643,7 +643,7 @@ async def test_a_hand_over_conversation_hands_over_and_writes_the_spec_and_no_mo
     assert node(service, "root").summary == "Shop"
     assert json.loads(read.text)["former_teams"][0]["reports_as_one"]
     for answer in refused:
-        assert answer.is_error and "for the hand-over alone" in answer.text
+        assert answer.is_error and "this conversation is for that alone" in answer.text
     assert node(service, API).agents == []
     refusal = attempt(service, side, "file_editor", create("README.md"))
     assert refusal is not None and "This side conversation edits no files" in refusal

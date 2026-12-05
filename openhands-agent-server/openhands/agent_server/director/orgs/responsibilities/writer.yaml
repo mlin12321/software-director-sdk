@@ -4,6 +4,8 @@ name: writer
 description: Works in the team's folder, proposes its sub-teams and submits its work.
 permissions:
     writes_in_folder: true
+modes:
+    - hand_over
 tools:
     - read_team_context
     - raise_escalation

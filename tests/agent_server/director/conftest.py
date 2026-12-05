@@ -19,7 +19,6 @@ from openhands.agent_server.conversation_service import (
 from openhands.agent_server.director import agent_actions
 from openhands.agent_server.director.agent_types import (
     DEFAULT_TYPE,
-    REVIEW_MODE_TOOLS,
     TeamTemplate,
     load_types,
 )
@@ -32,6 +31,7 @@ from openhands.agent_server.director.environment.records import (
 from openhands.agent_server.director.headline import TeamSummary
 from openhands.agent_server.director.launch import StartedAgent
 from openhands.agent_server.director.models import (
+    MODES as STARTED_MODES,
     AgentKind,
     AgentRef,
     Boundary,
@@ -52,6 +52,7 @@ from openhands.agent_server.director.models import (
     TeamEvent,
     Usage,
 )
+from openhands.agent_server.director.modes import load_modes
 from openhands.agent_server.director.org import org_types_folders
 from openhands.agent_server.director.org_store import (
     OrgStore,
@@ -63,10 +64,10 @@ from openhands.agent_server.director.org_store import (
 )
 from openhands.agent_server.director.orgs import (
     SHIPPED_DOCUMENTS,
+    SHIPPED_MODES,
     SHIPPED_RESPONSIBILITIES,
 )
 from openhands.agent_server.director.prompts import (
-    HAND_OVER_ROLE,
     in_words,
     org_protocol,
     role_block,
@@ -710,13 +711,17 @@ DOCUMENTS = load_documents([SHIPPED_DOCUMENTS])
 RESPONSIBILITIES = load_responsibilities(
     [SHIPPED_RESPONSIBILITIES], DIRECTOR_TOOL_NAMES
 )
+MODES = load_modes([SHIPPED_MODES], DIRECTOR_TOOL_NAMES, STARTED_MODES)
 SHIPPED = load_types(
-    org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES
+    org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES, MODES
 )
 # What the shipped responsibilities tell their holders.
 MANAGER_ROLE = RESPONSIBILITIES["manager"].text
 DIVISION_LEAD_IC_ROLE = RESPONSIBILITIES["reviewer"].lead_text
 DIVISION_LEAD_MANAGER_ROLE = RESPONSIBILITIES["manager"].lead_text
+# What the shipped modes tell their holders.
+HAND_OVER_ROLE = MODES["hand_over"].text
+REVIEW_ROLE = MODES["review"].text
 # The role texts, by whom a document's `rules` say something to.
 ROLE_TEXTS = {
     "manager": MANAGER_ROLE,
@@ -734,9 +739,8 @@ def shipped_type(node: OrgNodeInput) -> TeamTemplate:
 def shipped_tools(member: str) -> tuple[str, ...]:
     """The tools a member of a team of the default type has where it
     works: not the ones of its review mode."""
-    kind = SHIPPED[DEFAULT_TYPE]
-    aside = REVIEW_MODE_TOOLS if kind.names.reviews_in_mode else ()
-    return tuple(name for name in kind.agents[member].offered() if name not in aside)
+    found = SHIPPED[DEFAULT_TYPE].agents[member]
+    return tuple(name for name in found.offered() if name not in found.only_in_modes)
 
 
 def members_yaml(ic: str = "", manager: str = "") -> str:
@@ -1473,6 +1477,7 @@ LAB_RESPONSIBILITIES = {
 description: Runs the experiments in the lab's folder.
 permissions:
   writes_in_folder: true
+modes: [hand_over]
 tools: [{", ".join(BENCH[:-2])}]
 lead_tools: [read_team_context]
 """,

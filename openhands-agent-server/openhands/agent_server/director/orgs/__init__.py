@@ -24,9 +24,12 @@ SHIPPED_DOCUMENTS = Path(__file__).parent / "documents"
 # What a member of a shipped type may be responsible for, one YAML file for
 # each.
 SHIPPED_RESPONSIBILITIES = Path(__file__).parent / "responsibilities"
+# The modes a member of a shipped type may have, one YAML file for each.
+SHIPPED_MODES = Path(__file__).parent / "modes"
 
 __all__ = [
     "SHIPPED_DOCUMENTS",
+    "SHIPPED_MODES",
     "SHIPPED_RESPONSIBILITIES",
     "OpenOrg",
     "ResearchOrg",

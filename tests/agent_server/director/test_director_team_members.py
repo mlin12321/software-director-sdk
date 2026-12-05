@@ -10,7 +10,6 @@ import pytest
 from openhands.agent_server.director.agent_types import Names
 from openhands.agent_server.director.models import SplitChild
 from openhands.agent_server.director.prompts import (
-    HAND_OVER_ROLE,
     STALL_QUESTION,
     WITH_SUB_TEAMS,
     in_words,
@@ -34,6 +33,7 @@ from tests.agent_server.director.conftest import (
     BENCH,
     DIVISION_LEAD_IC_ROLE,
     DIVISION_LEAD_MANAGER_ROLE,
+    HAND_OVER_ROLE,
     MANAGER_ROLE,
     FakeLauncher,
     accept,

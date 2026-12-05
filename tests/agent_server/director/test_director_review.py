@@ -862,7 +862,11 @@ async def test_work_accepted_twice_before_it_is_carried_out_goes_up_once(
     again = await asyncio.to_thread(executor, accept(SCHEMA))
     await service.work_queue.settled()
 
-    assert again.is_error and "being accepted already" in again.text
+    # Refused whether the first accept is still being carried out or, on a
+    # quick machine, is done already.
+    assert again.is_error and (
+        "being accepted already" in again.text or "no work waiting" in again.text
+    )
     went_up = [
         text
         for text in launcher.messages_to(api)

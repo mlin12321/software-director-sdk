@@ -159,7 +159,7 @@ class TeamMemberStartService:
             role=role_text(
                 self.team_types.team(place).names,
                 works=True,
-                mode="hand_over",
+                mode=self.team_types.mode_said(place, "hand_over"),
                 rules=self.team_types.document_rules(place),
             ),
             names=self.team_types.team(place).names,
@@ -192,14 +192,15 @@ class TeamMemberStartService:
             adapt = await asyncio.to_thread(
                 self.confinement.adapter,
                 conversation_id,
-                self.team_types.hand_over_tools,
+                self.team_types.mode_tools(place, "hand_over"),
             )
 
             async def start() -> StartedAgent:
                 return await launcher.start_derived(
                     UUID(parent),
                     UUID(conversation_id),
-                    title=f"{place.title} ({names.writer}, hand-over)",
+                    title=f"{place.title} ({names.writer}, "
+                    f"{self.team_types.mode_called(place, 'hand_over')})",
                     task=text,
                     isolation="shared",
                     tool_params=tool_params,
@@ -230,10 +231,10 @@ class TeamMemberStartService:
             role=role_text(
                 team.names,
                 works=True,
-                mode="review",
+                mode=self.team_types.mode_said(place, "review"),
                 rules=self.team_types.document_rules(place),
             ),
-            own=self.team_types.type_of(place).text_for(team.writer, "review"),
+            own=self.team_types.mode_text(place, "review"),
             names=team.names,
         )
 
@@ -258,14 +259,17 @@ class TeamMemberStartService:
                 self.confinement.confine, place.id, team.writer, conversation_id
             )
             adapt = await asyncio.to_thread(
-                self.confinement.adapter, conversation_id, self.team_types.review_tools
+                self.confinement.adapter,
+                conversation_id,
+                self.team_types.mode_tools(place, "review"),
             )
 
             async def start() -> StartedAgent:
                 return await launcher.start_derived(
                     UUID(parent),
                     UUID(conversation_id),
-                    title=f"{place.title} ({team.names.writer}, review)",
+                    title=f"{place.title} ({team.names.writer}, "
+                    f"{self.team_types.mode_called(place, 'review')})",
                     task=text,
                     isolation="shared",
                     tool_params=tool_params,

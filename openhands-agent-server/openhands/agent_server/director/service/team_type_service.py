@@ -10,7 +10,6 @@ from pathlib import Path
 from openhands.agent_server.director import bugbot
 from openhands.agent_server.director.agent_types import (
     DEFAULT_TYPE,
-    REVIEW_MODE_TOOLS,
     TYPES_FOLDER,
     Names,
     TeamTemplate,
@@ -30,7 +29,8 @@ from openhands.agent_server.director.documents.registry import (
 from openhands.agent_server.director.documents.store import REPORT, DocumentStore
 from openhands.agent_server.director.documents.team_documents import Reader
 from openhands.agent_server.director.documents.tree import TeamTree
-from openhands.agent_server.director.models import OrgNodeInput, SessionTeam
+from openhands.agent_server.director.models import MODES, OrgNodeInput, SessionTeam
+from openhands.agent_server.director.modes import MODES_FOLDER, Mode, load_modes
 from openhands.agent_server.director.org import org_types_folders
 from openhands.agent_server.director.org_store import (
     OrgStore,
@@ -40,6 +40,7 @@ from openhands.agent_server.director.org_store import (
 )
 from openhands.agent_server.director.orgs import (
     SHIPPED_DOCUMENTS,
+    SHIPPED_MODES,
     SHIPPED_RESPONSIBILITIES,
 )
 from openhands.agent_server.director.prompts import KeptDocuments, role_text
@@ -51,6 +52,7 @@ from openhands.agent_server.director.responsibilities import (
 )
 from openhands.agent_server.director.team import Team
 from openhands.agent_server.director.tool_registry import registered_tool_names
+from openhands.sdk.errors import NotFound
 from openhands.sdk.logger import get_logger
 
 
@@ -83,11 +85,6 @@ DIRECTOR_TOOL_NAMES = (
 # What no type takes from an agent: without them it could not read its
 # place, hand its work on, or say that it cannot go on.
 _TOOLS_NO_TYPE_REMOVES = ("read_team_context", "raise_escalation", "submit_review")
-# What the member that takes over what a removed team left is offered,
-# beside the tools of the documents it may write while it does.
-_HAND_OVER_TOOLS = ("read_team_context", "hand_over")
-# What the member that reviews in review mode is offered there.
-_REVIEW_TOOLS = ("read_team_context", *REVIEW_MODE_TOOLS)
 
 
 @dataclass
@@ -121,6 +118,7 @@ class TeamTypeService:
     _protocols: dict[str, DocumentProtocolBase] = field(
         default_factory=dict, init=False
     )
+    _modes: dict[str, Mode] = field(default_factory=dict, init=False)
     # The files they were read from, with when each was last changed.
     _seen: tuple[tuple[str, int], ...] = field(default=(), init=False)
     # The skills that were looked for, by name; '' for one that could not
@@ -148,13 +146,15 @@ class TeamTypeService:
         folders = [*org_types_folders()]
         documents = [SHIPPED_DOCUMENTS]
         responsibilities = [SHIPPED_RESPONSIBILITIES]
+        modes = [SHIPPED_MODES]
         if self.config_file:
             folders.append(self.config_file.parent / TYPES_FOLDER)
             documents.append(self.config_file.parent / DOCUMENTS_FOLDER)
             responsibilities.append(self.config_file.parent / RESPONSIBILITIES_FOLDER)
+            modes.append(self.config_file.parent / MODES_FOLDER)
         files = sorted(
             path
-            for folder in (*folders, *documents, *responsibilities)
+            for folder in (*folders, *documents, *responsibilities, *modes)
             if folder.is_dir()
             for path in folder.iterdir()
             if path.suffix in (".yaml", ".yml")
@@ -188,8 +188,10 @@ class TeamTypeService:
                 self._responsibilities = load_responsibilities(
                     responsibilities, (*DIRECTOR_TOOL_NAMES, *added)
                 )
+                self._modes = load_modes(modes, (*DIRECTOR_TOOL_NAMES, *added), MODES)
                 said_to = {
                     *RULES_SAID_TO,
+                    *self._modes,
                     *self._responsibilities,
                     *(f"{LEAD}{name}" for name in self._responsibilities),
                 }
@@ -206,6 +208,7 @@ class TeamTypeService:
                     (*DIRECTOR_TOOL_NAMES, *added),
                     {name: found.document for name, found in protocols.items()},
                     self._responsibilities,
+                    self._modes,
                 )
                 self._protocols = protocols
                 self._seen = seen
@@ -233,26 +236,87 @@ class TeamTypeService:
         )
 
     @property
-    def hand_over_tools(self) -> tuple[str, ...]:
-        """What the member that takes over what a removed team left is
-        offered in the conversation it does so in."""
-        return _HAND_OVER_TOOLS + tuple(
-            protocol.document.written_with
-            for protocol in self.protocols.values()
-            if protocol.usable_in_hand_over
-        )
+    def modes(self) -> dict[str, Mode]:
+        """The modes a member of a team may have, by name: the ones the
+        director ships and the ones beside ``director.yaml``. Read again
+        with the types."""
+        self._declared()
+        return self._modes
 
-    @property
-    def review_tools(self) -> tuple[str, ...]:
-        """What the member that reviews the teams below in review mode is
-        offered in the conversation it does so in."""
-        return _REVIEW_TOOLS
+    def _written_with(self) -> dict[str, str]:
+        """The tool each document the org keeps is written with."""
+        return {
+            name: protocol.document.written_with
+            for name, protocol in self.protocols.items()
+        }
+
+    def mode_tools(self, place: SessionTeam, mode: str) -> tuple[str, ...]:
+        """The tools that work in the side conversation of a ``mode`` of
+        the member that works in the folder of ``place``, and no other:
+        what the mode names, the tools of the documents it may write
+        there, and what the team's type adds."""
+        kind = self.type_of(place)
+        return kind.mode_tools(kind.writer, mode, self._written_with())
+
+    def mode_called(self, place: SessionTeam, mode: str) -> str:
+        """What a mode of the IC of ``place`` is called in what the
+        director writes, as in 'in review mode'."""
+        kind = self.type_of(place)
+        return kind.mode_called(kind.writer, mode)
+
+    def mode_said(self, place: SessionTeam, mode: str) -> tuple[str, str]:
+        """What the IC of ``place`` is told in the side conversation of a
+        ``mode``, with the name the rules of a document speak to it under
+        there.
+
+        Raises:
+            NotFound: Its type gives it no such mode.
+        """
+        kind = self.type_of(place)
+        held = kind.agents[kind.writer].modes_held.get(mode)
+        if held is None:
+            raise NotFound(
+                f"The {kind.title_of(kind.writer)} of {place.title!r} has no "
+                f"{mode.replace('_', '-')} mode"
+            )
+        return held.mode.said()
+
+    def mode_text(self, place: SessionTeam, mode: str) -> str:
+        """What the type of ``place`` tells its IC in the side
+        conversation of a ``mode``: what the team keeps and what the
+        tools that work there mean for it."""
+        kind = self.type_of(place)
+        return kind.text_for(kind.writer, mode, self._written_with())
+
+    def only_in_mode(self, place: SessionTeam, member: str, tool: str) -> str | None:
+        """The mode in which alone ``tool`` works for a member of
+        ``place``; None when it works where the member works."""
+        if is_division_lead(place):
+            return None
+        found = self.type_of(place).agents.get(member)
+        for name, held in (found.modes_held if found else {}).items():
+            if tool in held.mode.only_here:
+                return name
+        return None
+
+    def merges_in_mode(self, place: SessionTeam) -> str | None:
+        """The mode of the member that reviews for ``place`` in whose side
+        conversation a merge that does not go through by itself is
+        finished; None when it is finished where that member works."""
+        if is_division_lead(place):
+            return None
+        kind = self.type_of(place)
+        found = kind.agents.get(kind.member_with("review_team") or "")
+        for name, held in (found.modes_held if found else {}).items():
+            if held.mode.permissions.finishes_merges:
+                return name
+        return None
 
     def reviews_in_mode(self, place: SessionTeam) -> bool:
         """Whether the work of the teams below ``place`` is reviewed in the
-        review mode of its IC: where its type says so (`review.in_mode`).
-        A team that only reviews the work of a session has a member for
-        that alone."""
+        review mode of its IC: where its type gives the member that works
+        in the folder, and reviews, that mode. A team that only reviews
+        the work of a session has a member for that alone."""
         return self.type_of(place).names.reviews_in_mode and not is_division_lead(place)
 
     def type_of(self, node: OrgNodeInput) -> TeamTemplate:
@@ -300,7 +364,7 @@ class TeamTypeService:
             return ()
         if is_division_lead(place):
             return found.offered(lead=True)
-        aside = REVIEW_MODE_TOOLS if self.reviews_in_mode(place) else ()
+        aside = found.only_in_modes
         return tuple(
             name
             for name in found.offered()

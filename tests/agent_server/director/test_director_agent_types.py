@@ -36,6 +36,7 @@ from openhands.sdk.errors import Invalid, Unprocessable
 from tests.agent_server.director.conftest import (
     APPROVE,
     CODE_REVIEW,
+    MODES,
     RESPONSIBILITIES,
     FakeLauncher,
     an_org,
@@ -73,7 +74,7 @@ def briefing(launcher: FakeLauncher, title: str) -> str:
 
 def test_the_shipped_default_type_says_something_to_both_roles():
     types = load_types(
-        org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES
+        org_types_folders(), DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES, MODES
     )
 
     kind = types["software-engineer"]
@@ -100,9 +101,10 @@ def test_a_type_that_says_what_no_type_may_is_refused(tmp_path: Path, body: str)
     path.write_text(body)
 
     with pytest.raises(InvalidAgentType):
-        read_type(path, DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES)
+        read_type(path, DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES, MODES)
     assert (
-        load_types([tmp_path], DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES) == {}
+        load_types([tmp_path], DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES, MODES)
+        == {}
     )
 
 

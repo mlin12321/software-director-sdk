@@ -54,10 +54,6 @@ STEP_NAMES: dict[str, str] = {
 }
 
 
-# What each mode of an agent is called in what the human reads.
-MODE_NAMES = {"hand_over": "hand-over", "review": "review"}
-
-
 def has_work(run: RunState) -> bool:
     """Whether anything was left unfinished."""
     return bool(run.marked(RUNNING) or run.open_intents() or run.held())
@@ -155,7 +151,8 @@ def describe(
             name = kind.title_of(roles[0] if roles else kind.writer)
             aside = store.find_mode(conversation_id)
             if aside is not None:
-                name = f"{kind.title_of(kind.writer)} in {MODE_NAMES[aside[1]]} mode"
+                called = kind.mode_called(kind.writer, aside[1])
+                name = f"{kind.title_of(kind.writer)} in {called} mode"
         status = statuses.get(UUID(conversation_id))
         if status is None:
             items.append(

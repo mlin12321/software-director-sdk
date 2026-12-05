@@ -250,11 +250,9 @@ class AgentConfinementService:
         """
         store = self.org()
         aside = mode is not None
-        # Where the IC reviews in review mode, that conversation is the
-        # reviewer: it alone finishes a merge that is laid out.
-        reviews = (
-            mode == "review" if self.team_types.reviews_in_mode(place) else not aside
-        )
+        # Where the member that reviews has a mode that finishes merges,
+        # that conversation alone finishes one that is laid out.
+        reviews = mode == self.team_types.merges_in_mode(place)
         children = store.below(place.id)
         # What it may write follows from what its responsibilities permit
         # it, not from which member it is; how it is held to that is the

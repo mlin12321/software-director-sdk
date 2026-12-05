@@ -37,6 +37,7 @@ from pydantic import (
 )
 
 from openhands.agent_server.director.documents.declared import Document
+from openhands.agent_server.director.modes.schema import Mode
 from openhands.agent_server.director.responsibilities.schema import (
     Permissions,
     Responsibility,
@@ -65,9 +66,8 @@ _HELD_BY_ONE_WITH_SUB_TEAMS = ("review_team", "propose_teams", "approve_teams")
 _LEAD_HELD_BY_ONE_WITH_SUB_TEAMS = ("review_team", "settle_teams")
 
 
-# The director's tools that work only in the review mode of a member that
-# reviews in it, not in its main conversation.
-REVIEW_MODE_TOOLS = ("review_team",)
+# The mode in which a member reviews what the teams below submit.
+REVIEW = "review"
 
 
 class InvalidAgentType(ValueError):
@@ -200,15 +200,34 @@ class ReviewTexts(BaseModel):
             "'codereview'. It is put before `checklist`."
         ),
     )
-    in_mode: bool = Field(
-        default=False,
+
+
+class MemberMode(BaseModel):
+    """What a type says of a mode one of its members has."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tools: list[str] = Field(
+        default_factory=list,
         description=(
-            "Whether the member that works in the folder reviews the teams "
-            "below in review mode: a side conversation of its own, with a "
-            "context of its own, that changes no file. Only where that "
-            "member is also the one that reviews."
+            "The tools that work there for this member beside those the "
+            "mode itself names: the ones its team's documents are written "
+            "with."
         ),
     )
+
+
+@dataclass(frozen=True)
+class HeldMode:
+    """A mode a member has, with what its type adds to it.
+
+    Attributes:
+        mode: The mode as it is declared.
+        tools: The tools its type has work there beside the mode's own.
+    """
+
+    mode: Mode
+    tools: tuple[str, ...] = ()
 
 
 class Member(BaseModel):
@@ -237,6 +256,15 @@ class Member(BaseModel):
         description=(
             "The tools it has, beside those its responsibilities bring, "
             "where its team only reviews the work of a session."
+        ),
+    )
+    modes: dict[str, MemberMode | None] = Field(
+        default_factory=dict,
+        description=(
+            "The modes it has beside those its responsibilities bring, by "
+            "the name of each, with what the type adds to the mode for it. "
+            "`review`: it reviews what the teams below submit in a side "
+            "conversation of its own, not where it works."
         ),
     )
     title: str = Field(
@@ -269,6 +297,22 @@ class Member(BaseModel):
     )
     # What its responsibilities are, once the type is read.
     _held: tuple[Responsibility, ...] = PrivateAttr(default=())
+    # The modes it has, once the type is read.
+    _modes: dict[str, HeldMode] = PrivateAttr(default_factory=dict)
+
+    @property
+    def modes_held(self) -> dict[str, HeldMode]:
+        """The modes it has, by name: those its responsibilities bring and
+        its own."""
+        return self._modes
+
+    @property
+    def only_in_modes(self) -> frozenset[str]:
+        """The tools it has that work only in one of its modes, not where
+        it works."""
+        return frozenset(
+            tool for held in self._modes.values() for tool in held.mode.only_here
+        )
 
     @property
     def held(self) -> tuple[Responsibility, ...]:
@@ -380,13 +424,19 @@ class TeamTemplate(BaseModel):
                 )
         return self
 
-    def given(self, responsibilities: Mapping[str, Responsibility]) -> "TeamTemplate":
-        """This type with what each member is responsible for, out of the
-        ``responsibilities`` that are declared, by name.
+    def given(
+        self,
+        responsibilities: Mapping[str, Responsibility],
+        modes: Mapping[str, Mode],
+    ) -> "TeamTemplate":
+        """This type with what each member is responsible for and the modes
+        it has, out of the ``responsibilities`` and ``modes`` that are
+        declared, by name.
 
         Raises:
-            ValueError: A member names a responsibility there is none of,
-                or the type lacks whom the director turns to.
+            ValueError: A member names a responsibility or a mode there is
+                none of, has a mode for a tool it does not have, or the
+                type lacks whom the director turns to.
         """
         agents = self.agents
         for name, member in agents.items():
@@ -400,6 +450,24 @@ class TeamTemplate(BaseModel):
                 responsibilities[held]
                 for held in dict.fromkeys(member.responsibilities)
             )
+            brought = [mode for held in member._held for mode in held.modes]
+            unknown = sorted({*brought, *member.modes} - set(modes))
+            if unknown:
+                raise ValueError(
+                    f"there is no mode named {', '.join(unknown)}; {name} has it"
+                )
+            member._modes = {
+                mode: HeldMode(
+                    modes[mode], tuple((member.modes.get(mode) or MemberMode()).tools)
+                )
+                for mode in dict.fromkeys((*brought, *member.modes))
+            }
+            lacks = sorted(member.only_in_modes - set(member.offered()))
+            if lacks:
+                raise ValueError(
+                    f"{name} has a mode for {', '.join(lacks)}, which it does "
+                    "not have: give it the responsibility that brings the tool"
+                )
         for held in {found.name: found for m in agents.values() for found in m.held}:
             holders = [name for name, m in agents.items() if held in m.responsibilities]
             if responsibilities[held].held_by == "one" and len(holders) > 1:
@@ -534,7 +602,9 @@ class TeamTemplate(BaseModel):
             writers=self.agents[writer].plural,
             managers=self.agents[manager].plural,
             splits=self.splits,
-            reviews_in_mode=self.review.in_mode and self.splits and reviewer == writer,
+            reviews_in_mode=self.splits
+            and reviewer == writer
+            and REVIEW in self.agents[writer].modes_held,
             members=tuple(does(name) for name in self.agents),
         )
 
@@ -564,24 +634,65 @@ class TeamTemplate(BaseModel):
         found = self.agents.get(member)
         return (found.title if found else "") or member
 
-    def text_for(self, role: str, mode: str | None = None) -> str:
+    def mode_tools(
+        self, member: str, mode: str, documents: Mapping[str, str]
+    ) -> tuple[str, ...]:
+        """The tools that work for ``member`` in the side conversation of
+        its ``mode``: the mode's own, the ones the documents it names
+        are written with, and what the type adds; none where the member
+        has no such mode.
+
+        Args:
+            documents: The tool each document the org keeps is written
+                with, by the document's name.
+        """
+        found = self.agents.get(member)
+        held = found.modes_held.get(mode) if found else None
+        if held is None:
+            return ()
+        # A document's tool works there for a member that has it.
+        has = set(found.offered()) if found else set()
+        written = (
+            documents[name]
+            for name in held.mode.documents
+            if documents.get(name) in has
+        )
+        return tuple(dict.fromkeys((*held.mode.tools, *written, *held.tools)))
+
+    def mode_called(self, member: str, mode: str) -> str:
+        """What a mode of ``member`` is called in what the director
+        writes."""
+        found = self.agents.get(member)
+        held = found.modes_held.get(mode) if found else None
+        return held.mode.called if held else mode.replace("_", "-")
+
+    def text_for(
+        self,
+        role: str,
+        mode: str | None = None,
+        documents: Mapping[str, str] | None = None,
+    ) -> str:
         """What the member ``role`` of a team of this type is told, as one
         block; '' when the type says nothing to it.
 
         Args:
-            mode: `review` for what it is told in its review mode: what the
-                team keeps and what reviewing means for it, not how it
-                works. None for its main conversation, which is told
-                nothing of the tools that work only in a mode.
+            mode: For the side conversation of one of its modes: what the
+                team keeps and what the tools that work there mean for
+                it, not how it works. None for the conversation it works
+                in, which is told nothing of the tools that work only in
+                a mode.
+            documents: The tool each document the org keeps is written
+                with; needed with ``mode``.
         """
         lines: list[str] = []
         member = self.agents.get(role)
-        said = member.text.strip() if member and mode != "review" else ""
-        aside = REVIEW_MODE_TOOLS if self.names.reviews_in_mode else ()
+        said = member.text.strip() if member and mode is None else ""
+        there = self.mode_tools(role, mode, documents or {}) if mode else ()
+        aside = member.only_in_modes if member else frozenset()
         actions = {
             name: text
             for name, text in self.actions.items()
-            if (name in aside if mode == "review" else name not in aside)
+            if (name in there if mode else name not in aside)
         }
         if said:
             lines.append(said)
@@ -605,6 +716,7 @@ def read_type(
     tools: Iterable[str],
     documents: Mapping[str, Document],
     responsibilities: Mapping[str, Responsibility],
+    modes: Mapping[str, Mode],
 ) -> TeamTemplate:
     """The type a file defines.
 
@@ -613,6 +725,7 @@ def read_type(
         documents: The documents a team may keep, by name. Each brings
             the tool it is written with.
         responsibilities: What a member may be responsible for, by name.
+        modes: The modes a member may have, by name.
 
     Raises:
         InvalidAgentType: The file is not a type, names a tool the
@@ -629,7 +742,7 @@ def read_type(
         raise InvalidAgentType(f"{path}: a type is a mapping")
     loaded.setdefault("name", path.stem)
     try:
-        found = TeamTemplate.model_validate(loaded).given(responsibilities)
+        found = TeamTemplate.model_validate(loaded).given(responsibilities, modes)
     except (ValidationError, ValueError) as error:
         raise InvalidAgentType(f"{path}: {error}") from error
     if found.name != path.stem:
@@ -639,7 +752,11 @@ def read_type(
     given = {
         tool
         for member in found.agents.values()
-        for tool in (*member.tools, *member.lead_tools)
+        for tool in (
+            *member.tools,
+            *member.lead_tools,
+            *(tool for mode in member.modes.values() if mode for tool in mode.tools),
+        )
     }
     unknown = sorted({*found.actions, *found.omit_tools, *given} - known)
     if unknown:
@@ -666,6 +783,7 @@ def load_types(
     tools: Iterable[str],
     documents: Mapping[str, Document],
     responsibilities: Mapping[str, Responsibility],
+    modes: Mapping[str, Mode],
 ) -> dict[str, TeamTemplate]:
     """The types of the YAML files in ``folders``, by name; a later folder's
     type takes the place of an earlier one of the same name.
@@ -680,7 +798,9 @@ def load_types(
             continue
         for path in sorted([*folder.glob("*.yaml"), *folder.glob("*.yml")]):
             try:
-                found[path.stem] = read_type(path, known, documents, responsibilities)
+                found[path.stem] = read_type(
+                    path, known, documents, responsibilities, modes
+                )
             except InvalidAgentType:
                 logger.exception("Ignoring the agent type in %s", path)
     return found

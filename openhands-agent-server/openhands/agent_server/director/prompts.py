@@ -247,47 +247,6 @@ WITH_SUB_TEAMS = (
     "something has changed.",
 )
 
-HAND_OVER_ROLE = """\
-<ORG_ROLE>
-You are your team's {writer} in hand-over mode: a side conversation started for
-one hand-over. It does not carry on the team's work. Do not edit files or
-run commands that change the repository. Only `read_team_context` and
-`hand_over` work here, and what is named below.
-</ORG_ROLE>"""
-
-# Whom a document's `rules` say something to in a hand-over conversation.
-HAND_OVER = "hand_over"
-
-REVIEW_ROLE = """\
-<ORG_ROLE>
-You are your team's {writer} in review mode: a side conversation in which you
-review what the teams below submit, and do nothing else. It has a context of
-its own. Your main conversation carries on with the team's work and sees
-nothing of this one, and you see nothing of it: the work is judged by what
-was asked and by what your team keeps, not by how it came about.
-- Decide each request with `review_team`: accept, saying in `checked` what
-  was asked and where you found it done, or reject with what must change.
-- You are asked as soon as a sub-team submits, while the teams beside it may
-  still work. You may end your turn without deciding, to compare it with
-  what another sub-team will submit: the next request names what still waits
-  for you.
-- Read and run what you need to judge the work. Change no file: the runtime
-  refuses it, and your team's checkout may be read-only to your shell. A
-  check that has to write there (a build, a cache), run on a copy outside
-  it. Only a merge that does not go through by itself is laid out for you,
-  with the files named: edit only those there, then accept again.
-- Your main conversation is told what you decide. Tasks, teams and
-  escalations are its to deal with: of the director's tools only
-  `read_team_context` and `review_team` work here.
-</ORG_ROLE>"""
-
-# What each mode of a member tells it in the side conversation of that mode,
-# with whom a document's `rules` say something to there.
-MODE_ROLES = {
-    "hand_over": (HAND_OVER, HAND_OVER_ROLE),
-    "review": ("reviewer", REVIEW_ROLE),
-}
-
 
 def role_block(
     whom: str, text: str, names: Names, rules: Sequence[Mapping[str, str]] = ()
@@ -737,7 +696,7 @@ def role_text(
     tools: Sequence[str] = (),
     title: str = "",
     parts: Sequence[tuple[str, str]] = (),
-    mode: str | None = None,
+    mode: tuple[str, str] | None = None,
     own: str = "",
     rules: Sequence[Mapping[str, str]] = (),
 ) -> str:
@@ -757,12 +716,14 @@ def role_text(
         parts: What each of its responsibilities tells it where it is,
             with the name the rules of a document speak to its holder
             under (``Member.said``).
-        mode: The mode whose side conversation it is told in (`hand_over`
-            or `review`); None for an agent's main conversation.
+        mode: For the side conversation of a mode, what the mode says its
+            holder is told there, with the name the rules of a document
+            speak to it under (`Mode.said`); None for an agent's main
+            conversation.
         own: What its type says of its part, in the type's own words.
         rules: What each document its team keeps says of itself.
     """
-    texts = [MODE_ROLES[mode]] if mode is not None else list(parts)
+    texts = [mode] if mode is not None else list(parts)
     said = [org_protocol(names, rules)]
     said += [role_block(whom, text, names, rules) for whom, text in texts]
     if not works and mode is None and not texts:

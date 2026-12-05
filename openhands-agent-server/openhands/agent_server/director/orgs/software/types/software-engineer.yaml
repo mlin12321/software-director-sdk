@@ -9,6 +9,8 @@ agents:
         responsibilities:
             - writer
             - reviewer
+        modes:
+            review:
         tools:
             - report
             - write_spec
@@ -89,7 +91,6 @@ actions:
         back what breaks it, and say what broke. You change nothing
         yourself: what must change goes back as a finding.
 review:
-    in_mode: true
     checklist_skill: codereview
     checklist: |
         Review in proportion: a review takes a fraction of the time the work

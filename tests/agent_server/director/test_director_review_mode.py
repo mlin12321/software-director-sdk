@@ -9,8 +9,19 @@ from uuid import UUID
 
 import pytest
 
+from openhands.agent_server.director.agent_types import (
+    InvalidAgentType,
+    TeamTemplate,
+    read_type,
+)
 from openhands.agent_server.director.launch import StartedAgent
+from openhands.agent_server.director.modes import InvalidMode, load_modes, read_mode
+from openhands.agent_server.director.org import org_types_folders
 from openhands.agent_server.director.org_store import review_mode_of
+from openhands.agent_server.director.orgs import SHIPPED_MODES
+from openhands.agent_server.director.service.team_type_service import (
+    DIRECTOR_TOOL_NAMES,
+)
 from openhands.agent_server.director.tools.definition import (
     MsgTeamAction,
     MsgTeamTool,
@@ -23,7 +34,13 @@ from openhands.sdk.event import ActionEvent
 from openhands.tools.file_editor import FileEditorAction
 from openhands.tools.terminal import TerminalAction
 from tests.agent_server.director.conftest import (
+    DEFAULT_TYPE,
+    DOCUMENTS,
     DONE,
+    MODES,
+    RESPONSIBILITIES,
+    SHIPPED,
+    STARTED_MODES,
     FakeLauncher,
     accept,
     api_submits,
@@ -298,16 +315,107 @@ async def test_a_paused_org_pauses_a_review_and_it_goes_on_when_resumed(
     assert UUID(aside) in [conversation for conversation, _ in launcher.resumed]
 
 
-async def test_a_type_that_does_not_say_so_reviews_where_it_works(
-    service: DirectorService,
+def a_type(tmp_path: Path, text: str, name: str = "plain") -> TeamTemplate:
+    path = tmp_path / f"{name}.yaml"
+    path.write_text(text)
+    return read_type(path, DIRECTOR_TOOL_NAMES, DOCUMENTS, RESPONSIBILITIES, MODES)
+
+
+def shipped_yaml(name: str) -> str:
+    [path] = [
+        path for folder in org_types_folders() for path in folder.glob(f"{name}.yaml")
+    ]
+    return path.read_text()
+
+
+WITH_MODE = """\
+        modes:
+            review:
+"""
+
+
+def test_a_type_that_gives_its_ic_no_review_mode_reviews_where_it_works(
+    tmp_path: Path,
 ):
-    kind = service.team_types.type_of(node(service, "root"))
-    plain = kind.model_copy(
-        update={"review": kind.review.model_copy(update={"in_mode": False})}
-    )
+    text = shipped_yaml(DEFAULT_TYPE)
+    assert WITH_MODE in text
+    kind = SHIPPED[DEFAULT_TYPE]
+
+    plain = a_type(tmp_path, text.replace(WITH_MODE, "").replace(DEFAULT_TYPE, "plain"))
 
     assert kind.names.reviews_in_mode and not plain.names.reviews_in_mode
-    # Its one conversation is told what reviewing means for its team.
+    # Its one conversation has the tool and is told what reviewing means.
+    assert plain.agents["ic"].only_in_modes == frozenset()
     assert "`review_team`" in plain.text_for("ic")
+    assert kind.agents["ic"].only_in_modes == {"review_team"}
     assert "`review_team`" not in kind.text_for("ic")
     assert "`review_team`" in kind.text_for("ic", "review")
+    # It still hands over in a mode: its responsibility brings that one.
+    assert list(plain.agents["ic"].modes_held) == ["hand_over"]
+
+
+def test_a_type_adds_the_tools_of_its_documents_to_a_mode():
+    written = {name: found.written_with for name, found in DOCUMENTS.items()}
+    researcher = SHIPPED["researcher"]
+
+    # Its reviewer keeps the contracts as it accepts, so the tool works
+    # where it reviews.
+    assert researcher.names.reviews_in_mode
+    assert researcher.mode_tools("ic", "review", written) == (
+        "read_team_context",
+        "review_team",
+        "write_contracts",
+    )
+    assert "`write_contracts`" in researcher.text_for("ic", "review", written)
+    assert SHIPPED[DEFAULT_TYPE].mode_tools("ic", "review", written) == (
+        "read_team_context",
+        "review_team",
+    )
+    # A mode names the documents that may be written in it; the tool of
+    # each works there for a member that has it.
+    assert SHIPPED[DEFAULT_TYPE].mode_tools("ic", "hand_over", written) == (
+        "read_team_context",
+        "hand_over",
+        "write_spec",
+        "write_contracts",
+    )
+
+
+def test_a_mode_is_only_for_a_member_that_has_its_tools(tmp_path: Path):
+    text = shipped_yaml(DEFAULT_TYPE).replace(DEFAULT_TYPE, "plain")
+    moved = text.replace(WITH_MODE, "").replace(
+        "            - manager\n", "            - manager\n" + WITH_MODE, 1
+    )
+    assert moved != text
+
+    with pytest.raises(InvalidAgentType, match="has a mode for review_team"):
+        a_type(tmp_path, moved)
+    with pytest.raises(InvalidAgentType, match="there is no mode named audit"):
+        a_type(tmp_path, text.replace("            review:\n", "            audit:\n"))
+
+
+def test_an_org_says_what_a_mode_is_in_a_file_of_its_own(tmp_path: Path):
+    folder = tmp_path / "modes"
+    folder.mkdir()
+    (folder / "review.yaml").write_text(
+        "description: Reviews.\ntitle: checking\n"
+        "tools: [read_team_context, review_team, raise_escalation]\n"
+        "only_here: [review_team]\ntext: Check the work.\n"
+    )
+    # A mode the director does not start is no mode, and neither is one
+    # that names a tool the director does not have.
+    (folder / "audit.yaml").write_text("description: Audits.\n")
+    (folder / "hand_over.yaml").write_text("description: x\ntools: [no_such_tool]\n")
+
+    modes = load_modes([SHIPPED_MODES, folder], DIRECTOR_TOOL_NAMES, STARTED_MODES)
+
+    assert set(modes) == {"hand_over", "review"}
+    assert modes["review"].called == "checking"
+    assert modes["review"].said() == ("review", "Check the work.")
+    assert "raise_escalation" in modes["review"].tools
+    assert modes["hand_over"] == MODES["hand_over"]
+    with pytest.raises(InvalidMode, match="`only_here` names review_team"):
+        (folder / "review.yaml").write_text(
+            "description: Reviews.\nonly_here: [review_team]\n"
+        )
+        read_mode(folder / "review.yaml", DIRECTOR_TOOL_NAMES, STARTED_MODES)
