@@ -130,6 +130,14 @@ def own_checkout(
     return worktree
 
 
+async def test_a_session_keeps_the_whole_of_what_was_asked(service: DirectorService):
+    """Its reviewer is shown the request from the session: cut short, a long
+    one lost the task and the form its answer is to have."""
+    long = "Rule first. " * 200 + "The answer goes in answer.txt."
+    session = await opened(service, text=long)
+    assert session.session.request == long
+
+
 async def test_a_session_is_beside_the_org_tree_with_a_place_at_each_of_its_teams(
     service: DirectorService, launcher: FakeLauncher
 ):

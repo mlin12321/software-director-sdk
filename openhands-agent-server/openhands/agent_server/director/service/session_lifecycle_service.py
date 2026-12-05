@@ -272,7 +272,7 @@ class SessionLifecycleService:
                 title=title,
                 team_id=team.id,
                 above_id=above.id,
-                request=text[:ASKED_KEPT],
+                request=text,
                 source=source or RequestSource(),
                 opened_at=datetime.now(UTC).isoformat(),
                 branch="" if branch == "HEAD" else branch,
