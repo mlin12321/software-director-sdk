@@ -136,6 +136,13 @@ async def test_a_session_keeps_the_whole_of_what_was_asked(service: DirectorServ
     long = "Rule first. " * 200 + "The answer goes in answer.txt."
     session = await opened(service, text=long)
     assert session.session.request == long
+    # So is the record of it that the team above keeps.
+    [event] = [
+        event
+        for event in record_of(service, "root")
+        if event.kind == "session_opened" and event.session == "Refunds"
+    ]
+    assert event.detail == long
 
 
 async def test_a_session_is_beside_the_org_tree_with_a_place_at_each_of_its_teams(

@@ -42,8 +42,6 @@ from openhands.agent_server.director.service.session_draft_service import (
 from openhands.sdk.errors import NotFound, NotSupported
 
 
-# How much of what the human asked is kept in the record of the team above.
-ASKED_KEPT = 1000
 # The events of a session that change what the org has of its teams.
 CHANGES_THE_ORG: frozenset[TeamEventKind] = frozenset(
     {"set_up", "replaced", "pruned", "moved"}
@@ -271,7 +269,7 @@ class TeamHistoryService:
             team.parent_id,
             "asked" if kind == "asked" else "misrouted",
             team,
-            text[:ASKED_KEPT],
+            text,
         )
 
     def _former_below(self, team_memory: RecordStore, node_id: str) -> list[FormerTeam]:

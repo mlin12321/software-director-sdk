@@ -89,7 +89,6 @@ from openhands.agent_server.director.service.session_record_service import (
     SessionRecordService,
 )
 from openhands.agent_server.director.service.team_history_service import (
-    ASKED_KEPT,
     TeamHistoryService,
 )
 from openhands.agent_server.director.service.team_member_start_service import (
@@ -338,7 +337,7 @@ class SessionLifecycleService:
             above.id,
             "session_opened",
             top,
-            text[:ASKED_KEPT],
+            text,
         )
         brief = session_brief(
             top,
