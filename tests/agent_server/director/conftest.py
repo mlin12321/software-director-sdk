@@ -214,7 +214,6 @@ def as_proposed(children: list[SplitChild]) -> list[ProposedTeam]:
             instruction=child.task,
             reason=child.reason,
             model=child.agent_profile,
-            writable=child.writable,
             readonly=child.readonly,
             isolation=child.isolation,
             # Only a type the test names: one left out is the org's default.

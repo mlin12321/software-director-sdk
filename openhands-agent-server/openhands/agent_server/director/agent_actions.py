@@ -41,6 +41,7 @@ from openhands.agent_server.director.split import (
     as_written,
     check_limits,
     normalize_split,
+    not_a_folder,
     proposed_teams,
 )
 from openhands.sdk.errors import Conflict, Invalid, NotFound
@@ -250,6 +251,10 @@ def _checked(
                     else "The org allows none; leave `model` out."
                 )
             )
+    for child in proposed.children:
+        refused = not_a_folder(child, Path(place.worktree_path))
+        if refused:
+            raise Invalid(refused)
     types = {kind.name: kind for kind in service.org_settings.types_allowed()}
     children = []
     for child in proposed.children:

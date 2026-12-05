@@ -7,7 +7,7 @@ decided reliably.
 
 import json
 from collections.abc import Mapping, Sequence
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 import yaml
@@ -89,7 +89,12 @@ class ProposedTeam(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1)
-    path: str = Field(description="The folder the team owns, strictly inside your own.")
+    path: str = Field(
+        description=(
+            "The folder the team owns, strictly inside your own: a folder, "
+            "never a single file. The team may write all of it."
+        )
+    )
     instruction: str = Field(min_length=1, description="What the team is to deliver.")
     reason: str = Field(
         default="", description="Why it is a team of its own, for whoever approves it."
@@ -105,12 +110,9 @@ class ProposedTeam(BaseModel):
             "is. The org's default type when left out."
         ),
     )
-    writable: list[str] = Field(
-        default_factory=list,
-        description="Globs the team may write; all of `path` when left out.",
-    )
     readonly: list[str] = Field(
-        default_factory=list, description="Globs the team may only read."
+        default_factory=list,
+        description="Globs inside `path` that the team may only read.",
     )
     isolation: IsolationMode = "shared"
 
@@ -146,7 +148,6 @@ def proposed_teams(
                 reason=team.reason.strip(),
                 agent_profile=team.model,
                 agent_type=team.type or default_type,
-                writable=team.writable,
                 readonly=team.readonly,
                 isolation=team.isolation,
             )
@@ -404,6 +405,32 @@ def home_of(below: SessionTeam, parent_id: str, teams: dict[str, str]) -> str:
 
 def child_boundary(child: SplitChild) -> Boundary:
     return Boundary(path=child.path, writable=child.writable, readonly=child.readonly)
+
+
+def not_a_folder(child: SplitChild, checkout: Path) -> str | None:
+    """Why the path of a proposed sub-team is not a folder a team can own,
+    if it is not.
+
+    A file is refused, and so is a path that is not there yet and is named
+    as a file is (``parser.py``): a team owns a part of the code, and one
+    file is a task, not a part.
+
+    Args:
+        checkout: The checkout of the team that proposes.
+    """
+    path = clean_path(child.path)
+    found = checkout / path
+    if found.is_dir() or not (found.is_file() or PurePosixPath(path).suffix):
+        return None
+    folder = str(PurePosixPath(path).parent)
+    return (
+        f"Sub-team {child.title!r} must own a folder, and {path!r} is a file. "
+        "A team owns a part of the code that is a concern of its own, with "
+        "the tests of that part: name the folder that holds it"
+        + (f" (such as {folder!r})" if folder != "." else "")
+        + ", and it may write all of it. Work on one file is a task for "
+        "whichever team owns its folder, not a team of its own."
+    )
 
 
 def clean_path(path: str) -> str:

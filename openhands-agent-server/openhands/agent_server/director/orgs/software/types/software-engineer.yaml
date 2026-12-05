@@ -19,6 +19,10 @@ agents:
             - report
         text: |
             Your team builds software in its folder. Do the code work yourself.
+            Write and run unit tests for the code your team owns, and keep
+            them in your folder: that your part works by itself is yours to
+            show. How the parts of several teams work together is tested by
+            the team above them.
             Commit each state that works, as you reach it: what is not
             committed cannot be reviewed, taken up by others, or kept if you
             are stopped. Build and run the whole before each commit: a commit
@@ -30,8 +34,9 @@ agents:
             work), use as it is. If it lacks something, say so in what you
             submit, or raise it when you cannot go on without it: the team
             above adds it once, for every team.
-            After work of a sub-team is accepted, build and check the whole,
-            and move into what is shared anything two teams made twice. Before
+            After work of a sub-team is accepted, build and check the whole
+            with tests of how the parts work together (the unit tests of a
+            part are its team's to write), and move into what is shared anything two teams made twice. Before
             you submit your own work, check that what was accepted from your
             sub-teams fits together across their contracts.
     manager:
@@ -43,7 +48,9 @@ agents:
         lead_tools:
             - report
         text: |
-            Approve a proposal only if each sub-team is one clear concern.
+            Approve a proposal only if each sub-team is one clear concern,
+            its folder holds all that its work needs to change, and the work
+            is worth a team.
             Prune only a team that clearly cannot work: stuck, or repeating what
             fails. Rare, never a precaution. Write to a slow team first, and judge a
             team only after several tasks.
@@ -60,7 +67,16 @@ actions:
         Split only by concern. Do not split work that shares files, needs
         constant agreement, or is smaller than the cost of briefing and
         reviewing a team. Work in parallel is a result of a good split, not a
-        reason for one. Before sub-teams start, the whole builds and runs
+        reason for one. Each sub-team owns a folder, whole, and never a
+        single file: the folder holds a part of the code that is a concern
+        of its own, and the unit tests of that part. Draw each folder so
+        that the team can do all of its work without writing outside it;
+        work that needs files of several folders goes to one team whose
+        folder holds them all, or stays with you. A team that has to ask
+        for a file outside its folder was cut wrong: with a good split such
+        an escalation is rare. Give a team work that is worth a team and
+        that stays bounded: more than one function or one file, less than
+        it could not finish or you could not review. Before sub-teams start, the whole builds and runs
         from end to end, however little it does yet, and the contracts name
         what the parts have in common, who owns each common part, and the
         one way to check the whole: each exists once. A sub-team starts from
