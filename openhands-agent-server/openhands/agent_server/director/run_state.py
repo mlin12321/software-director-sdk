@@ -32,6 +32,12 @@ HELD = "held"  # team id, its review request waits for the teams beside it
 PROGRESS = "progress"  # team id -> when the team last got anywhere
 # team id -> since when its writer rests with work owed, and how often it was told
 IDLE = "idle"
+# team id -> the review its reviewer is on for the teams below, since when,
+# and how often it was told that the review takes long
+REVIEWING = "reviewing"
+# team id -> since when the team has had nothing to do after its work was
+# accepted, and whether the IC above was told
+FREE = "free"
 TASK = "task"  # team id -> what the team was started to do
 TOLD = "told"  # conversation id -> the context its agent was last told
 # conversation id -> the last shortening of its history it was told again after
