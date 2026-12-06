@@ -13,6 +13,7 @@ from uuid import UUID
 from openhands.agent_server.director.environment.checkouts import Checkouts
 from openhands.agent_server.director.launch import TeamLauncher
 from openhands.agent_server.director.models import (
+    Review,
     Session,
     SessionTeam,
     Stopped,
@@ -26,12 +27,22 @@ from openhands.agent_server.director.org_store import (
 from openhands.agent_server.director.prompts import (
     STALL_QUESTION,
     check_in_notice,
+    free_teams_notice,
     idle_notice,
     in_words,
+    review_takes_long,
     stall_notice,
     unstarted_notice,
 )
-from openhands.agent_server.director.run_state import IDLE, PROGRESS, USE, RunState
+from openhands.agent_server.director.run_state import (
+    FREE,
+    HELD,
+    IDLE,
+    PROGRESS,
+    REVIEWING,
+    USE,
+    RunState,
+)
 from openhands.agent_server.director.service.model_call_service import (
     ModelCallService,
 )
@@ -70,6 +81,32 @@ STALL_LANE = "stalls"
 # go on, and how often it is told for one piece of work.
 IDLE_SECONDS = 60
 IDLE_TOLD_AT_MOST = 2
+# A reviewer is told that a review takes long when it has had the work for
+# this long, or for this share of the time the work took where that is
+# longer, and again each time as long has passed, this often at most.
+REVIEW_SECONDS = 300
+REVIEW_SHARE = 0.5
+REVIEW_TOLD_AT_MOST = 3
+# The IC above is told of a team that has had nothing to do for this long
+# since its work was accepted, while that IC works on.
+FREE_SECONDS = 300
+
+
+def _awaits_review(team: SessionTeam) -> bool:
+    return team.review is not None and team.review.state == "pending"
+
+
+def _review(team: SessionTeam) -> Review:
+    assert team.review is not None
+    return team.review
+
+
+def _keep(run: RunState, kind: str, key: str, value: dict[str, Any] | None) -> None:
+    """Keep a mark as ``value``, or drop it when there is none."""
+    if value is None:
+        run.unmark(kind, key)
+    else:
+        run.mark(kind, key, json.dumps(value))
 
 
 @dataclass
@@ -177,6 +214,148 @@ class OrgWatchService:
                 self.work_queue.enqueue(self.count_use, STALL_LANE)
                 self.work_queue.enqueue(self.check_stalls, STALL_LANE)
                 self.work_queue.enqueue(self.check_idle, STALL_LANE)
+                self.work_queue.enqueue(self.check_reviews, STALL_LANE)
+                self.work_queue.enqueue(self.check_free, STALL_LANE)
+
+    async def check_reviews(self) -> None:
+        """Tell whoever reviews the work of the teams below a team to
+        decide, when it has had one team's work out of proportion to the
+        time that work took. Work is reviewed one piece at a time, so only
+        the work it has had longest is timed: the rest waits behind it, and
+        it is told what waits. It is told ``REVIEW_TOLD_AT_MOST`` times at
+        most for one piece of work.
+
+        Times are the timer's own: when it first saw a team owe work, when
+        it first saw that work wait, when it saw the reviewer turn to it."""
+        if not self.has_org() or self.org_state.paused is not None:
+            return
+        store = self.org()
+        run = self.org_state.run_state()
+        marks = run.marked(REVIEWING)
+        # Work whose request waits for the teams beside it has not reached
+        # the reviewer yet.
+        held = run.marked(HELD)
+        now = self.org_state.clock()
+        for above in store.places():
+            below = [team for team in store.below(above.id) if team.stopped is None]
+            seen = json.loads(marks.get(above.id) or "{}")
+            waiting = sorted(
+                (
+                    team
+                    for team in below
+                    if _awaits_review(team) and team.id not in held
+                ),
+                key=lambda team: _review(team).seq,
+            )
+            # When each team below was first seen to owe its work, and when
+            # that work was first seen to wait.
+            began = {
+                team.id: seen.get("began", {}).get(team.id, now.isoformat())
+                for team in below
+                if self.owes_work(team) or team in waiting
+            }
+            came = {
+                team.id: seen.get("came", {}).get(team.id, now.isoformat())
+                for team in waiting
+            }
+            kept: dict[str, Any] = {"began": began, "came": came}
+            if not waiting or above.stopped is not None:
+                _keep(run, REVIEWING, above.id, kept if began else None)
+                continue
+            first = waiting[0]
+            seq = _review(first).seq
+            on = seen if seen.get("seq") == seq else {"since": now.isoformat()}
+            # It has had the first work it is asked for since that came, and
+            # each later one since it decided on the one before.
+            since = datetime.fromisoformat(
+                on["since"] if "seq" in seen else came[first.id]
+            )
+            took = datetime.fromisoformat(came[first.id]) - datetime.fromisoformat(
+                began[first.id]
+            )
+            allowed = max(timedelta(seconds=REVIEW_SECONDS), took * REVIEW_SHARE)
+            told = int(on.get("told", 0))
+            if told < REVIEW_TOLD_AT_MOST and now - since >= allowed * (told + 1):
+                told += 1
+                self.team_messaging.tell_reviewer(
+                    above.id,
+                    review_takes_long(
+                        first,
+                        int((now - since).total_seconds() // 60),
+                        int(took.total_seconds() // 60) or None,
+                        waiting[1:],
+                        names=Team(store, above).names,
+                    ),
+                    division_lead=True,
+                )
+            _keep(
+                run,
+                REVIEWING,
+                above.id,
+                {**kept, "seq": seq, "since": since.isoformat(), "told": told},
+            )
+        for gone in marks.keys() - {team.id for team in store.places()}:
+            run.unmark(REVIEWING, gone)
+
+    def _is_free(self, team: SessionTeam) -> bool:
+        """Whether a team has nothing to do: its work was accepted, it was
+        given nothing since, and no team below it owes work."""
+        return (
+            team.review is not None
+            and team.review.state == "accepted"
+            and team.stopped is None
+            and team.status != "blocked"
+            and not team.waiting_to_start
+            and self._writer_conversation(team) not in self.org_state.running
+            and not any(
+                below.stopped is None and self.owes_work(below)
+                for below in self.org().below(team.id)
+            )
+        )
+
+    async def check_free(self) -> None:
+        """Tell the writer of a team, while it is in a turn, of the teams
+        below it that have had nothing to do for ``FREE_SECONDS`` since
+        their work was accepted. It is told of a team once for each piece
+        of accepted work, and of all such teams in one message. A team may
+        rest: this says only that it does, to an IC that works on beside
+        it."""
+        if not self.has_org() or self.org_state.paused is not None:
+            return
+        store = self.org()
+        run = self.org_state.run_state()
+        marks = run.marked(FREE)
+        now = self.org_state.clock()
+        tell: dict[str, list[tuple[SessionTeam, int]]] = {}
+        for team in store.places():
+            above = store.place(team.parent_id) if team.parent_id else None
+            if above is None or is_division_lead(above) or not self._is_free(team):
+                if team.id in marks:
+                    run.unmark(FREE, team.id)
+                continue
+            seq = _review(team).seq
+            seen = json.loads(marks.get(team.id) or "{}")
+            if seen.get("seq") != seq:
+                seen = {"seq": seq, "since": now.isoformat(), "told": False}
+                run.mark(FREE, team.id, json.dumps(seen))
+            free = now - datetime.fromisoformat(seen["since"])
+            if (
+                seen["told"]
+                or free < timedelta(seconds=FREE_SECONDS)
+                or above.stopped is not None
+                or self._writer_conversation(above) not in self.org_state.running
+            ):
+                continue
+            run.mark(FREE, team.id, json.dumps({**seen, "told": True}))
+            tell.setdefault(above.id, []).append(
+                (team, int(free.total_seconds() // 60))
+            )
+        for above_id, teams in tell.items():
+            above = store.place(above_id)
+            if above is not None:
+                self.team_messaging.tell_writer(above_id, free_teams_notice(teams))
+        for gone in marks.keys() - {team.id for team in store.places()}:
+            run.unmark(FREE, gone)
 
     async def check_idle(self) -> None:
         """Tell the writer of each team below an IC to go on when its turn

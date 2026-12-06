@@ -35,6 +35,7 @@ from tests.agent_server.director.conftest import (
     DONE,
     SPLIT,
     FakeLauncher,
+    accept,
     api_submits,
     commit,
     eventually,
@@ -45,6 +46,7 @@ from tests.agent_server.director.conftest import (
     record_of,
     reject,
     requests,
+    reviewer,
     split_api,
     split_root,
     started_with_server,
@@ -709,3 +711,161 @@ async def test_teams_checked_in_on_at_once_are_told_of_in_one_message(
 
     [told] = launcher.messages_to(ic(service))[before:]
     assert "Check-in: team 'API'" in told and "Check-in: team 'Web'" in told
+
+
+async def reviews_looked_at(service: DirectorService) -> None:
+    """The director looks for reviews that take long, as its timer does."""
+    await service.org_watch.check_reviews()
+    await service.work_queue.settled()
+
+
+def told_to_decide(service: DirectorService, launcher: FakeLauncher) -> list[str]:
+    return [
+        text
+        for text in launcher.messages_to(str(reviewer(service)))
+        if "Decide now with `review_team`" in text
+    ]
+
+
+async def test_a_reviewer_that_takes_long_is_told_to_decide_and_what_waits(
+    service: DirectorService, launcher: FakeLauncher, clock: Clock, repo: Path
+):
+    await api_submits(service, repo)
+    await reviews_looked_at(service)
+    clock.passes(4)
+    commit(repo, "apps/web/page.tsx", "export {}\n")
+    await use(service, ic(service, WEB), SubmitReviewTool, DONE)
+    await reviews_looked_at(service)
+    assert told_to_decide(service, launcher) == []
+
+    # Five minutes with the work it has had longest: it is told once, of
+    # that work and of what waits behind it.
+    clock.passes(1)
+    await reviews_looked_at(service)
+    await reviews_looked_at(service)
+    [first] = told_to_decide(service, launcher)
+    assert "You have had the work of 'API'" in first and "for 5 min" in first
+    assert "Behind it wait: 'Web'" in first
+    assert "A review takes a fraction of the time the work took" in first
+
+    # Again when as long has passed, and three times at most.
+    for _ in range(6):
+        clock.passes(5)
+        await reviews_looked_at(service)
+    assert len(told_to_decide(service, launcher)) == 3
+
+
+async def test_the_time_of_a_review_starts_when_the_reviewer_turns_to_the_work(
+    service: DirectorService, launcher: FakeLauncher, clock: Clock, repo: Path
+):
+    await api_submits(service, repo)
+    commit(repo, "apps/web/page.tsx", "export {}\n")
+    await use(service, ic(service, WEB), SubmitReviewTool, DONE)
+    await reviews_looked_at(service)
+    clock.passes(4)
+    await reviews_looked_at(service)
+
+    # The first is decided: the second has waited four minutes behind it,
+    # and none of them counts against its own review.
+    await use(service, ic(service), ReviewTeamTool, accept())
+    await reviews_looked_at(service)
+    clock.passes(4)
+    await reviews_looked_at(service)
+    assert told_to_decide(service, launcher) == []
+
+    clock.passes(1)
+    await reviews_looked_at(service)
+    [told] = told_to_decide(service, launcher)
+    assert "You have had the work of 'Web'" in told
+    assert "wait for the decision" in told and "Behind it" not in told
+
+
+async def test_a_review_of_long_work_is_given_a_share_of_the_time_it_took(
+    service: DirectorService, launcher: FakeLauncher, clock: Clock, repo: Path
+):
+    # The team is seen to owe its work, and submits it forty minutes on.
+    await reviews_looked_at(service)
+    clock.passes(40)
+    await api_submits(service, repo)
+    await reviews_looked_at(service)
+
+    clock.passes(19)
+    await reviews_looked_at(service)
+    assert told_to_decide(service, launcher) == []
+
+    clock.passes(1)
+    await reviews_looked_at(service)
+    [told] = told_to_decide(service, launcher)
+    assert "for 20 min, which took the team 40 min" in told
+
+
+async def free_looked_at(service: DirectorService) -> None:
+    await service.org_watch.check_free()
+    await service.work_queue.settled()
+
+
+def told_of_free(service: DirectorService, launcher: FakeLauncher) -> list[str]:
+    return [
+        text
+        for text in launcher.messages_to(ic(service))
+        if "have had nothing to do since their work was accepted" in text
+    ]
+
+
+async def test_an_ic_that_works_on_is_told_once_of_teams_with_nothing_to_do(
+    service: DirectorService, launcher: FakeLauncher, clock: Clock, repo: Path
+):
+    await api_submits(service, repo)
+    await use(service, ic(service), ReviewTeamTool, accept())
+    launcher.report(str(ic(service)), ConversationExecutionStatus.RUNNING)
+    await service.work_queue.settled()
+
+    await free_looked_at(service)
+    clock.passes(4)
+    await free_looked_at(service)
+    assert told_of_free(service, launcher) == []
+
+    clock.passes(1)
+    await free_looked_at(service)
+    [told] = told_of_free(service, launcher)
+    assert "- 'API' (id services.api" in told and "services/api: 5 min" in told
+    # Web still owes its work: it is not such a team.
+    assert "'Web'" not in told
+    assert "give it to the team with `msg_team`" in told
+
+    # Once for this work, however long it goes on.
+    clock.passes(30)
+    await free_looked_at(service)
+    assert len(told_of_free(service, launcher)) == 1
+
+
+async def test_an_ic_that_rests_is_not_told_of_teams_with_nothing_to_do(
+    service: DirectorService, launcher: FakeLauncher, clock: Clock, repo: Path
+):
+    await api_submits(service, repo)
+    await use(service, ic(service), ReviewTeamTool, accept())
+    await free_looked_at(service)
+    clock.passes(10)
+
+    await free_looked_at(service)
+
+    assert told_of_free(service, launcher) == []
+
+
+async def test_a_team_given_its_next_task_is_not_one_with_nothing_to_do(
+    service: DirectorService, launcher: FakeLauncher, clock: Clock, repo: Path
+):
+    await api_submits(service, repo)
+    await use(service, ic(service), ReviewTeamTool, accept())
+    launcher.report(str(ic(service)), ConversationExecutionStatus.RUNNING)
+    await service.work_queue.settled()
+    await free_looked_at(service)
+    clock.passes(3)
+
+    await use(
+        service, ic(service), MsgTeamTool, MsgTeamAction(team=API, text="Now the docs.")
+    )
+    clock.passes(10)
+    await free_looked_at(service)
+
+    assert told_of_free(service, launcher) == []
