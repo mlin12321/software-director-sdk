@@ -70,9 +70,10 @@ _PARTS: tuple[
         True,
         """\
 - Propose sub-teams to your {manager} with `propose_teams`. Each gets a
-  folder inside yours, a type and an instruction; a `reason` is optional. A
-  sub-team is told nothing else of your team but the documents it reads. You
-  keep whatever no sub-team takes.
+  folder inside yours, a type and an instruction; a `reason` is optional. It
+  owns a folder, never a single file, and may write all of it and nothing
+  outside it. A sub-team is told nothing else of your team but the documents
+  it reads. You keep whatever no sub-team takes.
 - An approved sub-team starts only when you give it a task with `msg_team`.
   It answers through its work or an escalation, not a message.""",
     ),

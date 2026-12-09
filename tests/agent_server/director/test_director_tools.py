@@ -20,6 +20,7 @@ from openhands.agent_server.director.org_store import (
 from openhands.agent_server.director.service import (
     DirectorService,
 )
+from openhands.agent_server.director.split import ProposedTeam
 from openhands.agent_server.director.tools import (
     ApproveTeamsTool,
     DeclineTeamsTool,
@@ -1052,3 +1053,59 @@ async def test_an_agent_reads_how_the_org_works_again_with_its_context(
     assert read(ic(service)) == ORG_PROTOCOL
     assert read(its_manager).startswith(ORG_PROTOCOL)
     assert shipped(MANAGER_ROLE) in read(its_manager)
+
+
+@pytest.mark.parametrize(
+    ("path", "there"),
+    [
+        # A file that is there, and one the team would have made.
+        ("services/api/app.py", True),
+        ("services/api/parser.py", False),
+    ],
+)
+async def test_a_sub_team_owns_a_folder_and_never_one_file(
+    service: DirectorService, repo: Path, path: str, there: bool
+):
+    await write_contracts(service, SPLIT_CONTRACTS)
+    if there:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("x = 1\n")
+    one_file = proposing([SplitChild(title="API", path=path, task="Serve it")])
+
+    refused = await use(service, ic(service), ProposeTeamsTool, one_file)
+
+    assert refused.is_error and node(service, "root").pending_split is None
+    assert f"must own a folder, and {path!r} is a file" in refused.text
+    # It is told which folder would do.
+    assert "such as 'services/api'" in refused.text
+
+
+async def test_a_folder_is_a_folder_whatever_it_is_called(
+    service: DirectorService, repo: Path
+):
+    await write_contracts(service, SPLIT_CONTRACTS)
+    (repo / "services/api.v2").mkdir(parents=True)
+    # One that is there, with a dot in its name, and one not made yet.
+    named = proposing(
+        [
+            SplitChild(title="API", path="services/api.v2", task="Serve it"),
+            SplitChild(title="Web", path="apps/site", task="Show it"),
+        ]
+    )
+
+    proposed = await use(service, ic(service), ProposeTeamsTool, named)
+
+    assert not proposed.is_error
+
+
+def test_a_proposed_sub_team_is_given_all_of_its_folder():
+    # What a team may write is its folder: a proposal cannot give it less.
+    with pytest.raises(ValidationError, match="writable"):
+        ProposedTeam.model_validate(
+            {
+                "name": "API",
+                "path": "services/api",
+                "instruction": "Serve it",
+                "writable": ["services/api/app.py"],
+            }
+        )

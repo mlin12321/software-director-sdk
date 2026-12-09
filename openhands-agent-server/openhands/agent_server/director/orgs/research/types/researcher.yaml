@@ -109,7 +109,9 @@ actions:
         judged by a team with no stake in the others. Do not split directions
         that need each other's results at every step, or work smaller than the
         cost of briefing and reviewing a team. State each direction loosely
-        enough that its team chooses its own experiments. Before the teams
+        enough that its team chooses its own experiments. Each team owns a
+        folder, whole, and never a single file, and can do all of its work
+        without writing outside it. Before the teams
         start, what all of them build on runs and is committed: the baseline,
         the data, how a result is measured. Keep it as small as will do, since
         every direction waits for it; a direction that does not need it can

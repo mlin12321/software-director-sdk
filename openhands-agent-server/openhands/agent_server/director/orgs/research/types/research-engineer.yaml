@@ -64,7 +64,11 @@ actions:
         folder, its spec, its review. Work you hand off and take back within
         one task (a survey, a look-up, a check) is not a reason for a team.
         Split only by concern. Do not split work that shares files or is
-        smaller than the cost of briefing and reviewing a team. Before
+        smaller than the cost of briefing and reviewing a team. Each sub-team
+        owns a folder, whole, and never a single file: the folder holds one
+        piece of the machinery and the tests of that piece, and the team can
+        do all of its work without writing outside it. A team that has to
+        ask for a file outside its folder was cut wrong. Before
         sub-teams start, the whole runs from end to end, however little it
         does yet, and the contracts name what the parts have in common and the
         one way to check the whole. Once a sub-team has a folder, the code in
