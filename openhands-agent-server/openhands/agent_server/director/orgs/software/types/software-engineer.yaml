@@ -94,8 +94,16 @@ actions:
         however little it does yet, and what the teams will call and what
         they must provide is there in the code under the names and
         signatures they will use: a way to check the work is not yet that.
+        Keep it to that: write what is shared, and leave each part's own
+        work as a stub for its team, so that the teams start while there
+        is time for them to finish.
         The contracts name what the parts have in common, who owns each
         common part, and the one way to check the whole: each exists once.
+        A team can write only inside its folder, and so can whoever
+        reviews it: the check must run for them as it does for you. Have
+        it put what it builds and writes in a temporary directory outside
+        the repository, let it be run for one part alone, and keep it
+        short enough to run after every change.
         A sub-team starts from code that runs, not from a description. Once
         a sub-team has a folder, the code in it is that team's: ask the team
         for a change there, do not write it yourself, and keep nothing of
