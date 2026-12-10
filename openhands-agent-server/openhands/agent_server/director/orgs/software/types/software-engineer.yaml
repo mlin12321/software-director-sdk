@@ -49,8 +49,9 @@ agents:
             - report
         text: |
             Approve a proposal only if each sub-team is one clear concern,
-            its folder holds all that its work needs to change, and the work
-            is worth a team.
+            its folder holds all that its work needs to change, what the
+            sub-teams share stays with the IC outside their folders, and
+            the work is worth a team.
             Prune only a team that clearly cannot work: stuck, or repeating what
             fails. Rare, never a precaution. Write to a slow team first, and judge a
             team only after several tasks.
@@ -64,28 +65,47 @@ actions:
         A sub-team is for owning a part of the code over time: its own
         folder, its spec, its review. Work you hand off and take back within
         one task (a survey, a look-up, a check) is not a reason for a team.
-        Split only by concern. Do not split work that shares files, needs
-        constant agreement, or is smaller than the cost of briefing and
-        reviewing a team. Work in parallel is a result of a good split, not a
-        reason for one. Each sub-team owns a folder, whole, and never a
-        single file: the folder holds a part of the code that is a concern
-        of its own, and the unit tests of that part. Draw each folder so
-        that the team can do all of its work without writing outside it;
+        Split only by concern. Do not split work that needs constant
+        agreement, or is smaller than the cost of briefing and reviewing a
+        team. Work in parallel is a result of a good split, not a reason for
+        one. Decide early, once you know the parts: a team that starts late
+        cannot finish, and what it began is lost.
+        The split is yours to design, and so is what the parts have in
+        common. What several parts need (shared helpers, types, the entry
+        point, the configuration, files at the top) is yours: it stays
+        outside every sub-team's folder, you write it and you change it,
+        and the teams build on it. Files that several parts need are
+        therefore no reason against a split; they are your part of it.
+        Where the code as it stands does not keep the concerns apart, make
+        it so first: move what is shared out to where it is yours, and what
+        belongs to one concern into that concern's folder.
+        Each sub-team owns a folder, whole, and never a single file: the
+        folder holds a part of the code that is a concern of its own, and
+        the unit tests of that part. Draw each folder so that the team can
+        do all of its work by writing inside it and calling what is shared;
         work that needs files of several folders goes to one team whose
-        folder holds them all, or stays with you. A team that has to ask
-        for a file outside its folder was cut wrong: with a good split such
-        an escalation is rare. Give a team work that is worth a team and
-        that stays bounded: more than one function or one file, less than
-        it could not finish or you could not review. Before sub-teams start, the whole builds and runs
-        from end to end, however little it does yet, and the contracts name
-        what the parts have in common, who owns each common part, and the
-        one way to check the whole: each exists once. A sub-team starts from
-        code that runs, not from a description. Once a sub-team has a folder,
-        the code in it is that team's: ask the team for a change there, do
-        not write it yourself. Yours is what the parts have in common.
+        folder holds them all, or stays with you. A team that needs
+        something of the shared code asks you, and you add it once, for
+        every team: answer at once, the team waits for it. A team that has
+        to write in another team's folder was cut wrong. Give a team work
+        that is worth a team and that stays bounded: more than one function
+        or one file, less than it could not finish or you could not review.
+        Before sub-teams start, the whole builds and runs from end to end,
+        however little it does yet, and what the teams will call and what
+        they must provide is there in the code under the names and
+        signatures they will use: a way to check the work is not yet that.
+        The contracts name what the parts have in common, who owns each
+        common part, and the one way to check the whole: each exists once.
+        A sub-team starts from code that runs, not from a description. Once
+        a sub-team has a folder, the code in it is that team's: ask the team
+        for a change there, do not write it yourself, and keep nothing of
+        your own in it. Yours is what the parts have in common.
     msg_team: >-
         Give a team one task at a time, sized so that you can review it, and
-        say what matters most in it and what is enough. Give with it all you
+        say what matters most in it and what is enough. A task asks for
+        changes only inside the team's folder: what it needs changed
+        elsewhere you change yourself, or ask of the team that owns it, and
+        say in the task what will be there. Give with it all you
         already know that the team needs to do it: the cases, the exact
         results you saw, the pitfalls, where to look. What you leave out the
         team finds out again, at your cost. Choose each next task by where
