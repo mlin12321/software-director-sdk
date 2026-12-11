@@ -1378,6 +1378,68 @@ def session_brief(
     )
 
 
+def review_takes_long(
+    team: SessionTeam,
+    minutes: int,
+    took: int | None,
+    waiting: Sequence[SessionTeam],
+    *,
+    names: Names,
+) -> str:
+    """What a reviewer is told when a review has taken out of proportion
+    to the work it reviews.
+
+    Args:
+        team: The team whose work it has had longest.
+        minutes: For how long it has had that work.
+        took: How many minutes the work took; None when that is not known.
+        waiting: The other teams whose work waits behind it.
+    """
+    work = f", which took the team {_span(took)}" if took else ""
+    behind = (
+        " Behind it wait: "
+        + ", ".join(repr(other.title) for other in waiting)
+        + ". None of them is reviewed while you are on this one, and no team "
+        "gets its next task before its work is decided on."
+        if waiting
+        else f" The team and the {names.writer} above it wait for the decision."
+    )
+    return (
+        f"You have had the work of {team.title!r} (id {team.id}) for "
+        f"{_span(minutes)}{work}. A review takes a fraction of the time the "
+        f"work took.{behind}\n"
+        "Decide now with `review_team`, on what you have seen: accept the "
+        "work if what you checked holds, or send it back with what you "
+        "found. What you have not been able to check, say in the decision "
+        "and leave to the team; do not go on looking for it yourself."
+    )
+
+
+def free_teams_notice(teams: Sequence[tuple[SessionTeam, int]]) -> str:
+    """What the writer of a team is told when teams below it have had
+    nothing to do since their work was accepted, while it works on.
+
+    Args:
+        teams: Each such team, and for how many minutes it has had nothing
+            to do.
+    """
+    lines = [
+        f"- {team.title!r} (id {team.id}), in "
+        f"{team.boundary.path or 'the repository'}: {_span(minutes)}"
+        for team, minutes in teams
+    ]
+    return (
+        "While you work, these sub-teams have had nothing to do since their "
+        "work was accepted:\n" + "\n".join(lines) + "\n"
+        "Of what is left to do, whatever is in the folder of one of them is "
+        "that team's: give it to the team with `msg_team`, with all you "
+        "know of it, and do not do it yourself. Keep for yourself what "
+        "the teams have in common and how their parts work together. If a "
+        "team's part is finished, nothing is asked of you for it; you are "
+        "not told of it again."
+    )
+
+
 def still_undecided(teams: Sequence[SessionTeam]) -> str:
     """Reminds a reviewing IC of the work it was asked to review before and
     has not decided on."""
