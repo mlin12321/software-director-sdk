@@ -94,8 +94,16 @@ actions:
         however little it does yet, and what the teams will call and what
         they must provide is there in the code under the names and
         signatures they will use: a way to check the work is not yet that.
+        Keep it to that: write what is shared, and leave each part's own
+        work as a stub for its team, so that the teams start while there
+        is time for them to finish.
         The contracts name what the parts have in common, who owns each
         common part, and the one way to check the whole: each exists once.
+        A team can write only inside its folder, and so can whoever
+        reviews it: the check must run for them as it does for you. Have
+        it put what it builds and writes in a temporary directory outside
+        the repository, let it be run for one part alone, and keep it
+        short enough to run after every change.
         A sub-team starts from code that runs, not from a description. Once
         a sub-team has a folder, the code in it is that team's: ask the team
         for a change there, do not write it yourself, and keep nothing of
@@ -107,8 +115,13 @@ actions:
         elsewhere you change yourself, or ask of the team that owns it, and
         say in the task what will be there. Give with it all you
         already know that the team needs to do it: the cases, the exact
-        results you saw, the pitfalls, where to look. What you leave out the
-        team finds out again, at your cost. Choose each next task by where
+        results you saw, the pitfalls, where to look. Name what there is
+        to read and where it is: the shared code the team is to call, the
+        documents, examples and tests that say what its part must do, the
+        code elsewhere that does something alike. Say as well what you
+        looked for and found is not there, or is not to be used, so that
+        no team looks for it again. What you leave out the team finds out
+        again, at your cost. Choose each next task by where
         the whole falls shortest, not by what a team would go on with by
         itself. A team whose work you accepted gets its next task at once,
         or is told that its part is done; while teams work, do your own
