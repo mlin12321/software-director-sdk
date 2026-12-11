@@ -115,8 +115,13 @@ actions:
         elsewhere you change yourself, or ask of the team that owns it, and
         say in the task what will be there. Give with it all you
         already know that the team needs to do it: the cases, the exact
-        results you saw, the pitfalls, where to look. What you leave out the
-        team finds out again, at your cost. Choose each next task by where
+        results you saw, the pitfalls, where to look. Name what there is
+        to read and where it is: the shared code the team is to call, the
+        documents, examples and tests that say what its part must do, the
+        code elsewhere that does something alike. Say as well what you
+        looked for and found is not there, or is not to be used, so that
+        no team looks for it again. What you leave out the team finds out
+        again, at your cost. Choose each next task by where
         the whole falls shortest, not by what a team would go on with by
         itself. A team whose work you accepted gets its next task at once,
         or is told that its part is done; while teams work, do your own
