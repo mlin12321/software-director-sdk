@@ -23,6 +23,9 @@ agents:
             them in your folder: that your part works by itself is yours to
             show. How the parts of several teams work together is tested by
             the team above them.
+            Put the work on disk as you go: write one part, run it, then
+            write the next. A reply has a length limit, and what you worked
+            out only in thought is lost when a reply ends before you act.
             Commit each state that works, as you reach it: what is not
             committed cannot be reviewed, taken up by others, or kept if you
             are stopped. Build and run the whole before each commit: a commit
