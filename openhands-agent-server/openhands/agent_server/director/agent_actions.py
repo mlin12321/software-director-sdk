@@ -45,6 +45,8 @@ from openhands.agent_server.director.split import (
     proposed_teams,
 )
 from openhands.sdk.errors import Conflict, Invalid, NotFound
+from openhands.sdk.utils.truncate import maybe_truncate
+from openhands.tools.terminal.constants import MAX_CMD_OUTPUT_SIZE
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,14 @@ class Caller:
     def reviews(self) -> bool:
         """Whether it is an IC that calls from its review conversation."""
         return self.mode == "review"
+
+
+def as_a_result(text: str) -> str:
+    """What a tool that reads the org returns of ``text``: no more of it
+    than the terminal returns of a command's output, cut in the middle and
+    said to be cut, so that a long read costs an agent of the org what a
+    long command costs any agent."""
+    return maybe_truncate(text, truncate_after=MAX_CMD_OUTPUT_SIZE)
 
 
 def caller_of(service: DirectorService, conversation_id: UUID) -> Caller:

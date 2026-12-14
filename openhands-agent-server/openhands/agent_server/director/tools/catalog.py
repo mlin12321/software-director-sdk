@@ -278,7 +278,9 @@ READ_TEAM_CONTEXT = ToolSpec(
     "and their status, a split that "
     "is waiting, and the escalations you raised or must settle.",
     arguments=ReadTeamContextArguments,
-    act=lambda service, caller, _action: agent_actions.node_context(service, caller),
+    act=lambda service, caller, _action: agent_actions.as_a_result(
+        agent_actions.node_context(service, caller)
+    ),
     read_only=True,
 )
 
@@ -301,8 +303,8 @@ READ_TEAM_ACTIVITY = ToolSpec(
     "first and give it time to act on it; stop_team is for a team a "
     "message did not help.",
     arguments=ReadTeamActivityArguments,
-    act=lambda service, caller, action: agent_actions.team_activity(
-        service, caller, action.team
+    act=lambda service, caller, action: agent_actions.as_a_result(
+        agent_actions.team_activity(service, caller, action.team)
     ),
     read_only=True,
 )
