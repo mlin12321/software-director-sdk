@@ -28,6 +28,7 @@ from openhands.agent_server.director.models import (
 )
 from openhands.agent_server.director.org_store import (
     is_division_lead,
+    session_team_id,
     team_ref,
     utc_now,
 )
@@ -671,6 +672,24 @@ def submit_review(service: DirectorService, caller: Caller, summary: str) -> str
         raise Conflict("Your team's work already waits for its review")
     if node.parent_id is None:
         raise Conflict("A session's work is reviewed from here; nothing is submitted")
+    session = store.session_of(node)
+    if (
+        review is not None
+        and review.state == "accepted"
+        and review.commit
+        and review.commit == service.checkouts.version(Path(node.worktree_path))
+        # What a session hands in is also how its teams are: its top team
+        # may submit again with no commit, and so may a team with teams.
+        and session is not None
+        and node.id != session_team_id(session.team_id, session.id)
+        and not store.below(node.id)
+    ):
+        # A review of the same commit again reads what was read, to accept it.
+        raise Conflict(
+            "This work was accepted as it is, and nothing was committed "
+            "since: there is nothing new to review. Your team's part is "
+            "done until a new task is sent to you."
+        )
     _started_on(service, node)
     unfinished = [
         team

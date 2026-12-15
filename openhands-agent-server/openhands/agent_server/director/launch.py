@@ -26,6 +26,7 @@ from openhands.agent_server.director.pricing import priced
 from openhands.agent_server.event_service import (
     ActionGuard,
     ConversationRunLimitExceeded,
+    EventService,
     ResumeAdapter,
 )
 from openhands.agent_server.launch import launch_error
@@ -48,6 +49,7 @@ from openhands.sdk.conversation.request import (
 from openhands.sdk.conversation.state import ConversationExecutionStatus
 from openhands.sdk.conversation.title_utils import strip_reasoning_blocks
 from openhands.sdk.errors import Conflict, Invalid, NotFound, Unprocessable
+from openhands.sdk.event import ActionEvent, Event, ObservationBaseEvent
 from openhands.sdk.event.condenser import Condensation
 from openhands.sdk.event.conversation_error import ConversationErrorEvent
 from openhands.sdk.launch import AgentLaunchError, LaunchStoreError
@@ -65,6 +67,14 @@ from openhands.sdk.tool.spec import Tool
 
 
 logger = get_logger(__name__)
+
+# For how long a message waits for the tool calls of a conversation to get
+# their results before it is sent anyway, and how often that is looked at.
+OPEN_CALLS_WAIT_SECONDS = 60.0
+OPEN_CALLS_POLL_SECONDS = 0.25
+# How many of a conversation's last events are looked at for them: a step's
+# calls and results are its last events.
+OPEN_CALLS_LOOKED_AT = 200
 
 # On every conversation the director starts itself, so that a client can tell
 # them from the ones a human started. An IC that runs as the conversation a
@@ -507,6 +517,7 @@ class ConversationTeamLauncher:
         if event_service is None:
             raise NotFound(f"Conversation {conversation_id} does not exist")
         message = Message(role="user", content=[TextContent(text=text)])
+        await self._between_steps(event_service)
         try:
             await event_service.send_message(message, True)
         except ConversationRunLimitExceeded:
@@ -516,6 +527,33 @@ class ConversationTeamLauncher:
             except ValueError:
                 # Already running, so the agent reads the message anyway.
                 pass
+
+    async def _between_steps(self, event_service: EventService) -> None:
+        """Wait until every tool call of the conversation has its result.
+
+        A step writes its tool calls, lets go of the conversation for a
+        moment before it runs them, and writes their results after. A
+        message that is written in that moment stands between the calls and
+        their results, and a model that wants each result right after its
+        call (Bedrock, Anthropic) refuses the conversation from then on. The
+        director writes to agents at any time, so it waits here: the look is
+        taken with the conversation held, so it is after a step that has
+        begun to write. Calls that stay open (one that waits to be
+        confirmed) are waited for ``OPEN_CALLS_WAIT_SECONDS`` at most.
+        """
+        state = event_service.get_conversation().state
+
+        def calls_are_open() -> bool:
+            with state:
+                return _has_open_calls(state.active_branch(OPEN_CALLS_LOOKED_AT))
+
+        waited = 0.0
+        while waited < OPEN_CALLS_WAIT_SECONDS:
+            if not await event_service.run_state_op(calls_are_open):
+                return
+            await asyncio.sleep(OPEN_CALLS_POLL_SECONDS)
+            waited += OPEN_CALLS_POLL_SECONDS
+        logger.warning("A message is sent to a conversation whose calls stay open")
 
     async def started(self, conversation_id: UUID) -> StartedAgent | None:
         event_service = await self._conversations.get_event_service(conversation_id)
@@ -682,6 +720,18 @@ class ConversationTeamLauncher:
             conversation_id,
             UpdateConversationRequest(tags={**info.tags, **HUMAN_JOINED}),
         )
+
+
+def _has_open_calls(events: Sequence[Event]) -> bool:
+    """Whether a tool call among ``events`` has no result after it. A call
+    that could not be read counts too: its error is written as its result."""
+    answered: set[str] = set()
+    for event in reversed(events):
+        if isinstance(event, ObservationBaseEvent):
+            answered.add(event.tool_call_id)
+        elif isinstance(event, ActionEvent) and event.tool_call_id not in answered:
+            return True
+    return False
 
 
 def _kind_of(agent: AgentBase) -> dict[str, Any]:

@@ -994,3 +994,24 @@ async def test_work_is_not_accepted_once_part_of_it_is_no_longer_in_its_checkout
     assert review is not None and review.state == "pending"
     told = launcher.messages_to(reviewer(service))[-1]
     assert "is not accepted yet" in told and "accepted work of 'Schema'" in told
+
+
+async def test_accepted_work_is_not_reviewed_again_while_nothing_new_is_committed(
+    service: DirectorService, launcher: FakeLauncher, repo: Path
+):
+    await split_root(service)
+    await api_submits(service, repo)
+    await use(service, ic(service), ReviewTeamTool, accept())
+    asked = len(launcher.messages_to(ic(service)))
+
+    again = await use(service, ic(service, "services.api"), SubmitReviewTool, DONE)
+
+    assert again.is_error and "nothing new to review" in again.text
+    review = node(service, "services.api").review
+    assert review is not None and review.state == "accepted"
+    assert len(launcher.messages_to(ic(service))) == asked
+
+    # What it commits after the accept is work to review.
+    commit(repo, "services/api/app.py", "order_id = '2'\n")
+    more = await use(service, ic(service, "services.api"), SubmitReviewTool, DONE)
+    assert not more.is_error

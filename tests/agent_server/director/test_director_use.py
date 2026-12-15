@@ -22,11 +22,13 @@ from openhands.agent_server.director.run_state import USE
 from openhands.agent_server.director.service import DirectorService
 from openhands.agent_server.director.service.org_watch_service import LIMIT_WAITS
 from openhands.agent_server.models import StartConversationRequest
-from openhands.sdk import LLM, Agent
+from openhands.sdk import LLM, Agent, TextContent
 from openhands.sdk.agent import ACPAgent
 from openhands.sdk.conversation.state import ConversationExecutionStatus
 from openhands.sdk.errors import Conflict, NotFound
+from openhands.sdk.event import ActionEvent, AgentErrorEvent
 from openhands.sdk.event.condenser import Condensation
+from openhands.sdk.llm import MessageToolCall
 from openhands.sdk.llm.utils.metrics import Metrics, TokenUsage
 from openhands.sdk.profiles.resolver import ProfileNotFound
 from openhands.sdk.security.confirmation_policy import NeverConfirm
@@ -533,3 +535,109 @@ async def test_a_conversation_whose_history_was_never_shortened_says_so():
 
 
 GONE = uuid4()
+
+
+def _tool_call(call_id: str) -> ActionEvent:
+    return ActionEvent(
+        thought=[TextContent(text="test")],
+        tool_call=MessageToolCall(
+            id=call_id, name="terminal", arguments="{}", origin="completion"
+        ),
+        tool_name="terminal",
+        tool_call_id=call_id,
+        llm_response_id="resp-1",
+    )
+
+
+def _tool_result(call: ActionEvent) -> AgentErrorEvent:
+    return AgentErrorEvent(
+        error="done", tool_name=call.tool_name, tool_call_id=call.tool_call_id
+    )
+
+
+class _Held:
+    """A conversation's state as far as a message looks at it."""
+
+    def __init__(self, events: list) -> None:
+        self.events = events
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def active_branch(self, limit=None):
+        return list(self.events)
+
+
+async def test_a_message_is_not_written_between_tool_calls_and_their_results(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(launch, "OPEN_CALLS_POLL_SECONDS", 0.01)
+    first, second = _tool_call("call-1"), _tool_call("call-2")
+    events: list = [first, second]
+    looked = 0
+
+    async def run_state_op(fn, *args):
+        nonlocal looked
+        looked += 1
+        # The step writes the results while the message waits.
+        if looked == 2:
+            events.append(_tool_result(first))
+        if looked == 3:
+            events.append(_tool_result(second))
+        return fn(*args)
+
+    async def send_message(message, run):
+        events.append(message)
+
+    event_service = SimpleNamespace(
+        get_conversation=lambda: SimpleNamespace(state=_Held(events)),
+        run_state_op=run_state_op,
+        send_message=send_message,
+    )
+
+    async def get_event_service(_):
+        return event_service
+
+    launcher = ConversationTeamLauncher(
+        cast(ConversationService, SimpleNamespace(get_event_service=get_event_service))
+    )
+    await launcher.send(uuid4(), "[director] Team 'API' submitted its work.")
+
+    # Both results stand right after their calls, the message after them.
+    kinds = [type(event).__name__ for event in events]
+    assert kinds == ["ActionEvent", "ActionEvent"] + ["AgentErrorEvent"] * 2 + [
+        "Message"
+    ]
+
+
+async def test_a_message_is_sent_at_last_to_a_conversation_whose_calls_stay_open(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(launch, "OPEN_CALLS_POLL_SECONDS", 0.01)
+    monkeypatch.setattr(launch, "OPEN_CALLS_WAIT_SECONDS", 0.05)
+    events: list = [_tool_call("call-1")]
+
+    async def run_state_op(fn, *args):
+        return fn(*args)
+
+    async def send_message(message, run):
+        events.append(message)
+
+    event_service = SimpleNamespace(
+        get_conversation=lambda: SimpleNamespace(state=_Held(events)),
+        run_state_op=run_state_op,
+        send_message=send_message,
+    )
+
+    async def get_event_service(_):
+        return event_service
+
+    launcher = ConversationTeamLauncher(
+        cast(ConversationService, SimpleNamespace(get_event_service=get_event_service))
+    )
+    await launcher.send(uuid4(), "[director] Check-in.")
+
+    assert type(events[-1]).__name__ == "Message"
