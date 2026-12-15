@@ -26,11 +26,7 @@ from openhands.agent_server.director.split import is_inside
 _BASICS = (
     "* Each team owns one folder and has {count} agents: {members}.",
     """\
-* Your first message tells you which team and role you are, and gives your
-  team's context. Later changes arrive as `[director] context update`.
-* The <TEAM_TYPE> block in your first message describes your kind of team.
-  Follow it. If it conflicts with this protocol, this protocol takes
-  precedence.
+* Changes to your team's context arrive as `[director] context update`.
 * Messages that start with [director] come from the runtime, not from a
   person.""",
     """\
@@ -747,11 +743,7 @@ def hand_over_brief(
     lines = [
         f"{DIRECTOR_PREFIX} You are the {names.writer} of the team {place.title!r} (id "
         f"{place.id}), in hand-over mode.",
-        "Your team was changed, and this side conversation was started for "
-        "one job: to pass on what the removed teams left. It has a context of "
-        "its own. Your main conversation carries on with the team's work and "
-        "sees nothing of this one, and you see nothing of it: what follows "
-        "is everything you are given.",
+        "Your team was changed. Pass on what the removed teams left.",
         f"Folder of your team: {place.boundary.path or 'the repository'}",
         *(["", role] if role else []),
         "",
@@ -788,10 +780,6 @@ def review_brief(
     lines = [
         f"{DIRECTOR_PREFIX} You are the {names.writer} of the team {place.title!r} (id "
         f"{place.id}), in review mode.",
-        "This side conversation was started to review what the teams below "
-        "yours submit. It has a context of its own. Your main conversation "
-        "carries on with the team's work and sees nothing of this one, and "
-        "you see nothing of it: what follows is everything you are given.",
         f"Folder of your team: {place.boundary.path or 'the repository'}",
         *(["", role] if role else []),
         *(["", own] if own else []),

@@ -79,11 +79,11 @@ async def test_review_mode_is_a_side_conversation_of_the_ic_with_its_own_briefin
     # It reads the team's checkout, where what is submitted is merged.
     assert start.checkout == node(service, "root").worktree_path
     briefing = start.task
-    assert "in review mode" in briefing and "context of its own" in briefing
+    assert "in review mode" in briefing and "its own context" in briefing
     # It is told what the team works to and what reviewing means for it,
     # not how the team works.
     assert "`review_team`:\n  - Review the diff" in briefing
-    assert "Do the code work yourself" not in briefing
+    assert "Write the code yourself" not in briefing
     assert "`msg_team`" not in briefing.split("</ORG_PROTOCOL>")[1]
     # The request follows the briefing, in the same conversation.
     [request] = requests(service, launcher)
