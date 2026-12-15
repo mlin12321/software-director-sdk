@@ -25,7 +25,7 @@ agents:
             * If you have sub-teams, you own the shared code, your own part, and the whole:
               - Each part is tested once by its team and once in review. Do NOT inspect, run or debug a sub-team's unfinished work.
               - After you accept work, build and run the whole end to end. If a team's part fails there, send the failure back to that team as its next task and add it to that part's cases.
-              - When your own part is done and nothing is waiting for you, end your turn. You are woken when something needs you.
+              - Do NOT watch or poll your sub-teams. Do your own part, then end your turn: you are woken when a team submits, escalates or stalls.
     manager:
         title: Manager
         responsibilities:
