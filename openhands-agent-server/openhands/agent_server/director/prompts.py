@@ -1,7 +1,7 @@
 """What the director tells the agents of an org."""
 
 import json
-import textwrap
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -24,22 +24,20 @@ from openhands.agent_server.director.split import is_inside
 # The director's own texts name a member as `{writer}`, `{reviewer}` or
 # `{manager}`, and :func:`in_words` puts in what the reader's team calls it.
 _BASICS = (
-    "- A team owns one folder. It has {count} agents: {members}.",
+    "* Each team owns one folder and has {count} agents: {members}.",
     """\
-- Your first message says which team and which agent you are, and gives your
-  team's context. Later changes arrive under `[director] context update` on
-  the next message you get. `read_team_context` returns all of it again.
-- Your team has a type. Your first message says under <TEAM_TYPE> what a
-  team of that type is for, what the documents it keeps hold, and what the
-  tools named here mean for it. Follow it; where it and this
-  protocol differ, this protocol holds.
-- Messages that start with [director] come from the runtime, not a person.
-  A rare event (a review, a stalled team, replaced teams) is explained in
-  the message that brings it.""",
+* Your first message tells you which team and role you are, and gives your
+  team's context. Later changes arrive as `[director] context update`. Use
+  `read_team_context` if you need the full context again.
+* The <TEAM_TYPE> block in your first message describes your kind of team,
+  its documents and its tools. Follow it. If it conflicts with this
+  protocol, this protocol takes precedence.
+* Messages that start with [director] come from the runtime, not from a
+  person.""",
     """\
-- What you cannot settle, raise with `raise_escalation`. It goes to the same
-  role one team up, and from the team your session started at, to the human.
-  Settle what you can; pass up the rest with the reason.""",
+* If you cannot resolve something yourself, use `raise_escalation`. It goes
+  to the same role one team up, and from your session's top team to the
+  human.""",
 )
 
 # What the member that works in the folder does, and what the member that
@@ -55,68 +53,74 @@ _PARTS: tuple[
         "writer",
         False,
         """\
-- Do your team's work yourself.
-- Write only inside your folder; the runtime refuses anything else. To get
-  another team's files changed, raise an escalation: the {above_writer} above both
-  teams decides.
-- Do what the human asks your team directly, inside your folder.
-- When the work is done: commit, then call `submit_review`. Your turn ends.
-  The {above_reviewer} one team up reviews it (for the team your session started at, that
-  is the Division Lead {above_reviewer}) and you are woken with the result.
-- If you cannot go on, raise an escalation. That shows your team as blocked.""",  # noqa: E501
+* Do your team's work yourself, including anything the human asks your team
+  directly.
+* Only write inside your folder; the runtime refuses anything else. If
+  another team's files need to change, raise an escalation and let the
+  {above_writer} above both teams decide.
+* When the work is done, commit it and call `submit_review`. Your turn ends,
+  the {above_reviewer} one team up reviews it (the Division Lead {above_reviewer} for your
+  session's top team), and you are woken with the result.
+* If you cannot continue, raise an escalation. Your team is then shown as
+  blocked.""",  # noqa: E501
     ),
     (
         "writer",
         True,
         """\
-- Propose sub-teams to your {manager} with `propose_teams`. Each gets a
-  folder inside yours, a type and an instruction; a `reason` is optional. It
-  owns a folder, never a single file, and may write all of it and nothing
-  outside it. A sub-team is told nothing else of your team but the documents
+* To split the work, propose sub-teams to your {manager} with
+  `propose_teams`. Each sub-team gets a folder inside yours (always a
+  folder, never a single file), a type and an instruction, and can only
+  write there. A sub-team knows nothing about your team except the documents
   it reads. You keep whatever no sub-team takes.
-- An approved sub-team starts only when you give it a task with `msg_team`.
-  It answers through its work or an escalation, not a message.""",
+* An approved sub-team does not start until you give it a task with
+  `msg_team`. It replies through its work or an escalation, not with a
+  message.""",
     ),
     (
         "reviews",
         True,
         """\
-- Review what sub-teams submit with `review_team`.
-- You are asked to review a sub-team's work as soon as it submits, while
-  the teams beside it may still work. You may end your turn without
-  deciding, to compare it with what another sub-team will submit: the next
-  request names what still waits for you.""",
+* Use `review_team` to review what sub-teams submit. You are asked as soon
+  as one submits, while others may still be working. You may end your turn
+  without deciding if you want to compare it with another sub-team's work:
+  the next request lists everything that is still waiting.""",
     ),
     (
         "reviews_aside",
         True,
         """\
-- What sub-teams submit is reviewed in your review mode: a conversation of
-  your own beside this one, with a context of its own, in which you only
-  review. The runtime starts it when work first waits for it and asks it as
-  soon as a sub-team submits. You are told here what it decided; accepted
+* Work that sub-teams submit is reviewed in your review mode: a separate
+  conversation of yours with its own context, which the runtime starts when
+  work is first waiting. You are told here what it decided, and accepted
   work is merged into your checkout.""",
     ),
     (
         "writer",
         True,
         """\
-- Your own `submit_review` is refused while a sub-team of yours works,
-  waits for {review_of_yours}, or was sent back and has not submitted again.""",
+* Your own `submit_review` is refused while a sub-team is working, is
+  waiting for {review_of_yours}, or was sent back and has not resubmitted.""",
     ),
     (
         "reviewer",
         True,
         """\
-- Settle what their {writers} escalate with `resolve_escalation`, or pass it up
-  with the reason.""",
+* Use `resolve_escalation` to settle what their {writers} escalate, or pass it
+  up with the reason.""",
     ),
 )
 
 
+def _flat(text: str) -> str:
+    """``text`` with each point on one line, as the agent's own
+    instructions are written."""
+    return re.sub(r"\n +(?=\S)", " ", text)
+
+
 def _bullet(line: str) -> str:
-    """A point of one line, wrapped as the points written out here are."""
-    return textwrap.fill(line, width=76, subsequent_indent="  ")
+    """A point, on one line."""
+    return _flat(line)
 
 
 @dataclass(frozen=True)
@@ -172,7 +176,7 @@ def _rules_for(
 ) -> list[str]:
     """What the documents a team keeps say to ``whom`` of its members, as
     the points of a list."""
-    return [_bullet(f"- {line}") for line in rules_said(rules, whom, words)]
+    return [_bullet(f"* {line}") for line in rules_said(rules, whom, words)]
 
 
 def org_protocol(names: Names, rules: Sequence[Mapping[str, str]] = ()) -> str:
@@ -184,10 +188,7 @@ def org_protocol(names: Names, rules: Sequence[Mapping[str, str]] = ()) -> str:
             it says it to (``Document.rules``).
     """
     words = names.words()
-    basics = [
-        _bullet(text.format_map(words)) if "\n" not in text else text
-        for text in _BASICS
-    ]
+    basics = [_flat(text.format_map(words)) for text in _BASICS]
     basics += _rules_for(rules, "everyone", words)
     parts = (
         [
@@ -215,7 +216,7 @@ def org_protocol(names: Names, rules: Sequence[Mapping[str, str]] = ()) -> str:
     for called, theirs in parts:
         lines += ["", f"If you are the {called}"]
         lines += [
-            text.format_map(words)
+            _flat(text.format_map(words))
             for part, with_sub_teams, text in _PARTS
             if part in theirs and (names.splits or not with_sub_teams)
         ]
@@ -227,30 +228,27 @@ def org_protocol(names: Names, rules: Sequence[Mapping[str, str]] = ()) -> str:
 # What a writer is told once it has sub-teams, with the notice that they are
 # set up: none of it concerns a team that never splits.
 WITH_SUB_TEAMS = (
-    "- From now on a sub-team's folder holds that team's work. Until it "
-    "submits, what is there is unfinished: leave it to the team. You are "
-    "told when a team submits, escalates or shows no progress, and what is "
-    "submitted is reviewed before it reaches you. When your own part is "
-    "done and nothing waits for you, end your turn.",
-    "- Each change is reviewed once, by the {reviewer} directly above the team that "
+    "* A sub-team's folder now belongs to that team, and what is in it is "
+    "unfinished until the team submits. Do NOT work in it or check it. You "
+    "are told when a team submits, escalates or stalls, and submitted work "
+    "is reviewed before it reaches you. When your own part is done and "
+    "nothing is waiting for you, end your turn.",
+    "* Each change is reviewed once, by the {reviewer} directly above the team that "
     "made it. If you change nothing yourself, your sub-teams' accepted work "
-    "goes on up without another review. If you do, call `submit_review` "
-    "when your own part is complete, and the accepted work goes up with it.",
-    "- Tell your {manager} with `msg_manager`, at your own discretion, how "
-    "your teams are doing: when one struggles and you cannot fix it, when "
-    "two are at odds, when the make-up of the teams no longer fits the work.",
-    "- To change the teams, propose again. The block must say what becomes "
-    "of each team you have: list under `keep`, by name, every one that is "
-    "to stay as it is; every other one must be replaced by a proposed team "
-    "that covers its folder or takes part of it. A team is cleared by "
-    "proposing a different team for the same folder. When two teams keep "
-    "being held up by each other, or a team has nothing left to do, propose "
-    "teams that merge or replace them.",
-    "- The runtime keeps what became of your teams and of what you "
-    "proposed, also why it was declined; a review request says how a "
-    "team's earlier work went and `read_team_context` returns the record. "
-    "Do not propose again a division that failed or was declined unless "
-    "something has changed.",
+    "goes up without another review. If you do, call `submit_review` when "
+    "your own part is complete, and everything goes up together.",
+    "* Use `msg_manager` when your {manager} should know how the teams are "
+    "doing: one is struggling and you cannot fix it, two are at odds, or "
+    "the teams no longer fit the work.",
+    "* To change the teams, call `propose_teams` again. List under `keep`, "
+    "by name, every team that stays as it is. Every other team must be "
+    "replaced by a proposed team that covers its folder or part of it. "
+    "Merge or replace teams that keep blocking each other or have nothing "
+    "left to do.",
+    "* The runtime records what became of your teams and proposals, and why "
+    "any was declined. A review request says how a team's earlier work "
+    "went, and `read_team_context` returns the record. Do NOT propose a "
+    "split again that failed or was declined unless something has changed.",
 )
 
 
@@ -354,13 +352,13 @@ def _split_effects(children: list[SplitChild], unfinished: dict[str, list[str]])
     """
     lines = [
         "How the split changes your own work:",
-        "- What remains in your folder outside those folders is yours as before.",
-        "- What you committed in those folders is where each team "
+        "* What remains in your folder outside those folders is yours as before.",
+        "* What you committed in those folders is where each team "
         "starts. Your `git` no longer shows or commits anything there.",
     ]
     left = [child for child in children if unfinished.get(child.path)]
     if left:
-        lines.append("- You have changes there that are not committed:")
+        lines.append("* You have changes there that are not committed:")
         lines += [
             f"  - {child.title} ({child.path}): {_named(unfinished[child.path])}"
             for child in left
@@ -375,13 +373,13 @@ def _split_effects(children: list[SplitChild], unfinished: dict[str, list[str]])
         )
     else:
         lines.append(
-            "- You left nothing uncommitted there. Until you give a team its "
+            "* You left nothing uncommitted there. Until you give a team its "
             "task you can still write in its folder, but what you write "
             "there is the team's: it commits it and submits it, and you "
             "review that."
         )
     lines.append(
-        "- Once a team has its task, a write of yours in its folder is "
+        "* Once a team has its task, a write of yours in its folder is "
         "refused. Tell the team what you need with msg_team."
     )
     return "\n".join(lines)
@@ -421,7 +419,7 @@ _ASIDE = (
 )
 
 _HAND_OVER = (
-    "- Give each new team what it should know of this with `hand_over`, "
+    "* Give each new team what it should know of this with `hand_over`, "
     "in your own words or quoted. Where one team's folder is now divided "
     "among several, give each the part that concerns its folder. The "
     "team is told with its next message and writes what should last into "
@@ -435,7 +433,7 @@ def _stays(names: Sequence[str], whose: str = "a removed team") -> list[str]:
     """What is said of the documents a removed team leaves in its folder."""
     return [
         _bullet(
-            f"- A {name} {whose} wrote stays in its folder. The team that "
+            f"* A {name} {whose} wrote stays in its folder. The team that "
             "has the folder now is told it is old."
         )
         for name in names
@@ -476,7 +474,7 @@ def approved_notice(
         todo += _rules_for(rules, "teams_replaced", names.words())
     else:
         todo += _rules_for(rules, "sub_teams_changed", names.words())
-    todo += ["- Give a team its task with `msg_team` when there is one."]
+    todo += ["* Give a team its task with `msg_team` when there is one."]
     return "\n".join(
         [
             *lines,
@@ -515,7 +513,7 @@ def replaced_job(
         "they now own their folders. None of them has started; each "
         "starts when your main conversation gives it its task.",
         *(
-            f"- {team.title} (id {team.id}, {team.boundary.path}): "
+            f"* {team.title} (id {team.id}, {team.boundary.path}): "
             f"{team.summary or 'no purpose given'}"
             for team in teams
         ),
@@ -564,7 +562,7 @@ def pruned_job(
         "What is yours to do here:",
         *_rules_for(rules, "sub_teams_changed", names.words()),
         *_stays(stays, "the pruned team"),
-        "- If a team you still have should know of what the pruned team "
+        "* If a team you still have should know of what the pruned team "
         "left, give it to that team with `hand_over`.",
     ]
     return "\n".join(lines)
@@ -922,7 +920,7 @@ def _finding_lines(findings: Sequence[ReviewFinding]) -> list[str]:
     lines = []
     for finding in findings:
         where = finding.path + (f":{finding.line}" if finding.line else "")
-        lines.append(f"- {where + ': ' if where else ''}{finding.issue}")
+        lines.append(f"* {where + ': ' if where else ''}{finding.issue}")
         if finding.evidence:
             lines.append(f"  Evidence: {finding.evidence}")
     return lines
@@ -1041,8 +1039,8 @@ def reconcile_request(
             "Both changed these files. git reports only lines that cannot "
             "be merged; where they can, one may still have undone or "
             "contradicted the other:",
-            *(f"- {path}" for path in files[:40]),
-            *([f"- and {len(files) - 40} more"] if len(files) > 40 else []),
+            *(f"* {path}" for path in files[:40]),
+            *([f"* and {len(files) - 40} more"] if len(files) > 40 else []),
             "",
             f"Read both, in {checkout}:",
             f"  git diff {tip}...HEAD -- <file>   (what changed in your checkout)",
@@ -1107,10 +1105,10 @@ def merge_prepared(team: SessionTeam, where: str, files: list[str]) -> str:
         f"The merge is laid out in {where}, with git's conflict markers in "
         "those files and everything else merged. It is yours to finish, so "
         "that the team does not lose its turn:\n"
-        "- Edit those files there until each is what both sides need, with "
+        "* Edit those files there until each is what both sides need, with "
         "no conflict markers left. Change no other file there.\n"
-        "- Do not run git there: the merge is committed for you.\n"
-        "- Then accept the work again with `review_team`, and say in "
+        "* Do not run git there: the merge is committed for you.\n"
+        "* Then accept the work again with `review_team`, and say in "
         "`reconciled` what you made of them. The merge is taken as you left "
         "it and the team is told what you changed.\n\n"
         "If it is not yours to decide, send the work back with `review_team` "
@@ -1150,7 +1148,7 @@ def merge_request(
         if item.kind == "team":
             lines += [
                 "",
-                f"- {item.title or item.key} (team {item.key})",
+                f"* {item.title or item.key} (team {item.key})",
                 f"  the session: {item.session}",
                 f"  the org now: {item.org}",
             ]
@@ -1164,7 +1162,7 @@ def merge_request(
         else:
             lines += [
                 "",
-                f"- the {item.document} of {item.key or 'the repository'}"
+                f"* the {item.document} of {item.key or 'the repository'}"
                 + (
                     f" (it comes with team {item.with_team} and holds only if "
                     "that team is taken)"
@@ -1216,7 +1214,7 @@ def files_not_written(title: str, files: list[str]) -> str:
             f"Accepted work of team {title!r}: these files of team memory "
             "changed while it was merged, so what the session wrote for "
             "them was not written. The session still has its text.",
-            *(f"- {file}" for file in files),
+            *(f"* {file}" for file in files),
             "Nothing is asked of you now: you are shown both texts when "
             "the session next submits work.",
         ]
@@ -1344,42 +1342,35 @@ def session_brief(
     )
     return (
         f"\n\n[director] You are the {names.writer} of {team.title!r} in the session "
-        f"{title!r}, which was opened for this request.\n"
-        "- Every request is worked on in a session like this one, in a "
-        f"checkout and on a branch of its own.{beside} "
-        "`other_sessions_of_your_team` in your context names them.\n"
-        f"- You start from the team's {_listed([*kept.names, 'records'])}."
+        f"{title!r}, opened for this request.\n"
+        "* Each request gets a session with its own checkout and branch."
+        f"{beside} `other_sessions_of_your_team` in your context names them.\n"
+        f"* You start from the team's {_listed([*kept.names, 'records'])}."
         + (
-            " The team's reports are shared with other sessions: `report` "
-            "what they must know."
+            " Reports are shared with other sessions: `report` what they must know."
             if kept.reports
             else ""
         )
         + "\n"
         + (
-            f"- What you write of the {_listed(kept.land_with_work, 'or')} and "
+            f"* Your changes to the {_listed(kept.land_with_work, 'or')} and the "
             if kept.land_with_work
-            else "- The "
+            else "* The "
         )
-        + f"sub-teams your {names.manager} approves are this "
-        "session's alone until your work is accepted.\n"
-        "- The sub-teams you see are not started. One starts when you give "
-        "it a task with `msg_team`.\n"
-        "- When the request is done, commit and call `submit_review`. The "
-        f"Division Lead {names.above_reviewer} (the {names.above_reviewer} one team "
-        "up) reviews "
-        "it. Accepted work is "
-        "merged into the repository's checkout, in the order work was "
-        "submitted.\n"
-        "- You need not keep up with that checkout while you work. If your "
-        "work does not merge with what went in meanwhile, the Division Lead "
-        f"{names.reviewer} finishes the merge and you are told which files it changed. "
-        "Work comes back to you only if it must change or touches files "
-        "outside your folder.\n"
-        f"- {_listed(['Teams', *kept.wait_with_teams])} you changed may "
-        "become the org's a little "
-        f"after your code: the Division Lead {names.manager} settles those that "
-        "other accepted work changed too."
+        + f"sub-teams your {names.manager} approves stay in this session "
+        "until your work is accepted.\n"
+        "* Sub-teams you see are not started: one starts when you give it a "
+        "task with `msg_team`.\n"
+        "* When the request is done, commit and call `submit_review`. The "
+        f"Division Lead {names.above_reviewer} reviews it; accepted work is merged "
+        "into the repository's checkout in submission order.\n"
+        "* You need not keep up with that checkout. If your work does not "
+        f"merge cleanly, the Division Lead {names.reviewer} finishes the merge and "
+        "tells you which files changed. Work returns to you only if it must "
+        "change or touches files outside your folder.\n"
+        f"* {_listed(['Teams', *kept.wait_with_teams])} you changed may reach "
+        f"the org slightly after your code: the Division Lead {names.manager} "
+        "settles those that other accepted work also changed."
     )
 
 
@@ -1429,7 +1420,7 @@ def free_teams_notice(teams: Sequence[tuple[SessionTeam, int]]) -> str:
             to do.
     """
     lines = [
-        f"- {team.title!r} (id {team.id}), in "
+        f"* {team.title!r} (id {team.id}), in "
         f"{team.boundary.path or 'the repository'}: {_span(minutes)}"
         for team, minutes in teams
     ]
@@ -1488,7 +1479,7 @@ def review_request(
             "",
             "The human asked this team directly, not through you; work on "
             "that is asked for, though it is not in the task you gave:",
-            *(f"- {text}" for text in asked),
+            *(f"* {text}" for text in asked),
         ]
     if review.summary:
         lines += ["", "What it says it delivered:", review.summary]
@@ -1996,12 +1987,12 @@ def manager_check(
         if rate:
             facts.append(rate)
         lines.append(
-            f"- {team.title!r} (id {team.id}, "
+            f"* {team.title!r} (id {team.id}, "
             f"{team.boundary.path or 'the repository'}): " + "; ".join(facts)
         )
     here = {team.id for team in teams}
     gone = [
-        f"- {record['team']!r} (id {record['team_id']}), {record['ended']}"
+        f"* {record['team']!r} (id {record['team_id']}), {record['ended']}"
         + (f": {so_far}" if (so_far := record_line(record)) else "")
         for record in records.values()
         if record["ended"] and record["team_id"] not in here
@@ -2052,15 +2043,15 @@ def proposal_facts(
     for child, files in sizes:
         why = f" The {names.writer}'s reason: {child.reason}" if child.reason else ""
         lines.append(
-            f"- {child.title!r} ({child.path}): {files} file"
+            f"* {child.title!r} ({child.path}): {files} file"
             f"{'s' if files != 1 else ''} there now.{why}"
         )
     lines += [
-        f"- {path} and {other} were changed in the same commit {count} time"
+        f"* {path} and {other} were changed in the same commit {count} time"
         f"{'s' if count != 1 else ''}: weigh whether they are one concern."
         for path, other, count in together
     ]
-    lines += [f"- {line}" for line in before]
+    lines += [f"* {line}" for line in before]
     if not lines:
         return ""
     return "\n".join(["What the runtime knows of them:", *lines])

@@ -842,7 +842,7 @@ async def test_work_that_meets_merged_work_is_reconciled_before_it_is_merged(
     ).text
 
     assert "Not merged yet" in asked
-    assert f"- {ROUTES}" in asked
+    assert f"* {ROUTES}" in asked
     assert "merged meanwhile: API · Refunds" in asked
     assert (repo / ROUTES).read_text() == "refunds\ntwo\nthree\nfour\nfive\n"
 

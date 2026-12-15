@@ -113,8 +113,8 @@ async def test_a_look_tells_the_success_rate_of_each_team(
     await escalates(service, API, times=3)
 
     [look] = looks(service, launcher)
-    web = next(line for line in look.splitlines() if line.startswith("- 'Web'"))
-    api = next(line for line in look.splitlines() if line.startswith("- 'API'"))
+    web = next(line for line in look.splitlines() if line.startswith("* 'Web'"))
+    api = next(line for line in look.splitlines() if line.startswith("* 'API'"))
     assert web.endswith("success rate 2 of 2 tasks (100%)")
     assert api.endswith("success rate 0 of 1 task (0%)")
     # The number it is counted against is the one that wakes the Manager.
@@ -228,10 +228,10 @@ async def test_a_manager_is_told_what_the_runtime_knows_of_proposed_teams(
         "The IC's reason for this make-up: Orders and pages change for "
         "different reasons."
     ) in told
-    assert "- 'Orders' (services/api): 2 files there now." in told
+    assert "* 'Orders' (services/api): 2 files there now." in told
     assert "The IC's reason: The order rules are a concern of their own." in told
     assert (
-        "- A team 'API' had services/api before and was pruned: It holds everything up."
+        "* A team 'API' had services/api before and was pruned: It holds everything up."
     ) in told
     proposal = node(service, "root").pending_split
     assert proposal is not None
@@ -262,7 +262,7 @@ async def test_directories_that_were_changed_together_are_pointed_out(
     told = launcher.messages_to(manager(service))[-1]
     # Fewer than three says nothing: a first commit holds everything.
     assert (
-        "- services/api and apps/web were changed in the same commit 3 times: "
+        "* services/api and apps/web were changed in the same commit 3 times: "
         "weigh whether they are one concern."
     ) in told
     await service.aclose()
@@ -416,6 +416,6 @@ async def test_a_manager_is_told_how_often_teams_replaced_together_needed_each_o
 
     told = launcher.messages_to(manager(service))[-1]
     assert (
-        "- 'API' and 'Web' needed each other's folder 1 time (1 write "
+        "* 'API' and 'Web' needed each other's folder 1 time (1 write "
         "refused): weigh whether the two are one concern."
     ) in told

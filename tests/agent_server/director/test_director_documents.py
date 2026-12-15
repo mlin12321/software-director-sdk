@@ -207,7 +207,7 @@ def test_a_type_says_what_a_document_holds_for_it_or_takes_the_documents_own(
         "notes": "Notes of the team.",
         "plan": "The steps, in order.",
     }
-    assert "- notes: Notes of the team." in kind.text_for("ic")
+    assert "* notes: Notes of the team." in kind.text_for("ic")
 
 
 def test_a_type_cannot_keep_a_document_there_is_none_of(tmp_path: Path):
@@ -386,8 +386,8 @@ def test_a_document_says_what_the_members_of_its_team_are_told_of_it(tmp_path: P
     told = org_protocol(names, [glossary.rules_by_member])
     without = org_protocol(names)
 
-    assert "- Use the words of the glossary; your two agents share it." in told
-    assert "- Add a word to the glossary before you use it." in told
+    assert "* Use the words of the glossary; your two agents share it." in told
+    assert "* Add a word to the glossary before you use it." in told
     assert "glossary" not in without
     assert "spec" not in without.lower() and "contracts" not in without
     assert "`report`" not in without

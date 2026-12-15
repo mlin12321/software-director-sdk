@@ -453,7 +453,7 @@ async def test_a_proposal_for_a_directory_says_what_was_declined_for_it_before(
 
     told = launcher.messages_to(manager(service))[-1]
     assert (
-        "- Sub-teams for apps/web, services/api were proposed before and "
+        "* Sub-teams for apps/web, services/api were proposed before and "
         "declined: API (services/api), Web (apps/web). Reason: Web and API "
         "share a schema; keep them together."
     ) in told

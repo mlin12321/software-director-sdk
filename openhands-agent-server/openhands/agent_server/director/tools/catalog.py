@@ -287,24 +287,20 @@ READ_TEAM_CONTEXT = ToolSpec(
 READ_TEAM_ACTIVITY = ToolSpec(
     name="read_team_activity",
     summary="For a team with sub-teams. See what each team directly below "
-    "yours is doing right now, from what it did and not from what it says: "
-    "the calls the member that works in its folder made since you last "
-    "looked (oldest first; at a first look, its last ones), "
-    "how long ago the last one was, the files it has not committed, its "
-    "last commit, and how long ago you wrote to it. You need not watch "
-    "your teams: you are told when one submits, escalates, shows no "
-    "progress or has gone long without submitting. Read this when you are "
-    "told so of a team, or before you decide what becomes of one; not "
-    "after each piece of your own work, and not to check work a team has "
-    "not submitted. Most of the time "
-    "nothing needs doing: a team that reads, edits and runs by turns is "
-    "working, and a few tries at one thing are not a loop. Write to a team "
-    "with msg_team when it is off its task, when it has made the same call "
-    "ten times or more with nothing changed, when it does what another "
-    "team already has, or when it holds work that runs and has not "
-    "submitted it. A message keeps everything the team knows, so try one "
-    "first and give it time to act on it; stop_team is for a team a "
-    "message did not help.",
+    "yours is doing, from what it did and not from what it says: the calls "
+    "its working member made since you last looked (oldest first; at a "
+    "first look, its last ones), how long ago the last one was, its "
+    "uncommitted files, its last commit, and how long ago you wrote to it. "
+    "You need not watch your teams: you are told when one submits, "
+    "escalates, shows no progress or has gone long without submitting. "
+    "Read this then, or before you decide what becomes of a team; not "
+    "after each piece of your own work, and not to check unsubmitted work. "
+    "Usually nothing needs doing: reading, editing and running by turns is "
+    "normal work, and a few tries at one thing are not a loop. Write with "
+    "msg_team when a team is off its task, has made the same call ten "
+    "times or more with nothing changed, duplicates another team's work, "
+    "or holds working code it has not submitted. Try a message first and "
+    "give it time; stop_team is for a team a message did not help.",
     arguments=ReadTeamActivityArguments,
     act=lambda service, caller, action: agent_actions.as_a_result(
         agent_actions.team_activity(service, caller, action.team)
@@ -366,15 +362,13 @@ MSG_IC = ToolSpec(
 
 MSG_TEAM = ToolSpec(
     name="msg_team",
-    summary="Write to a team directly below yours: its task, "
-    "a hint, a correction, a change of priority. A team that was set up "
-    "and not started yet starts with the first message, which is its "
-    "task and all it is told of the work besides the documents it reads. "
-    "Every message to a team that works interrupts it, so write when it "
-    "needs what you say to go on. "
-    "The team does not answer in a message; it acts on what you "
-    "wrote or raises an escalation. Writing to a team you stopped sets "
-    "it going again.",
+    summary="Write to a team directly below yours: its task, a hint, a "
+    "correction, a change of priority. A team that is set up but not "
+    "started starts with the first message: its task, and all it is told "
+    "of the work besides the documents it reads. A message interrupts a "
+    "working team, so write only what it needs to go on. The team does "
+    "not answer in a message; it acts on what you wrote or raises an "
+    "escalation. Writing to a team you stopped sets it going again.",
     arguments=MsgTeamArguments,
     act=lambda service, caller, action: agent_actions.msg_team(
         service, caller, action.team, action.text

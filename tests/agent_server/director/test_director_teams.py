@@ -427,8 +427,8 @@ async def test_approved_teams_are_set_up_and_start_nothing(
     ]
     assert "a team starts when you give it its task with msg_team" in told
     # What only an IC with sub-teams must know comes with them.
-    assert "list under `keep`" in told
-    assert "goes on up without another review" in told
+    assert "List under `keep`" in told
+    assert "goes up without another review" in told
 
 
 async def test_a_split_says_what_the_ic_left_and_lets_it_finish_until_the_team_starts(

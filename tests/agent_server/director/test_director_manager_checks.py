@@ -319,7 +319,7 @@ async def test_a_manager_is_shown_what_became_of_teams_that_are_gone(
 
     look = looks(service, launcher)[-1]
     assert "Teams that were here before and are gone:" in look
-    assert "- 'API' (id services.api), pruned: 3 sent back" in look
+    assert "* 'API' (id services.api), pruned: 3 sent back" in look
     history = record_of(service, "root")
     assert [e.detail for e in history if e.kind == "woken"] == [
         "your IC has sent the work of 'API' back 3 times.",
