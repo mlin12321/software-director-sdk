@@ -227,6 +227,11 @@ def org_protocol(names: Names, rules: Sequence[Mapping[str, str]] = ()) -> str:
 # What a writer is told once it has sub-teams, with the notice that they are
 # set up: none of it concerns a team that never splits.
 WITH_SUB_TEAMS = (
+    "- From now on a sub-team's folder holds that team's work. Until it "
+    "submits, what is there is unfinished: leave it to the team. You are "
+    "told when a team submits, escalates or shows no progress, and what is "
+    "submitted is reviewed before it reaches you. When your own part is "
+    "done and nothing waits for you, end your turn.",
     "- Each change is reviewed once, by the {reviewer} directly above the team that "
     "made it. If you change nothing yourself, your sub-teams' accepted work "
     "goes on up without another review. If you do, call `submit_review` "

@@ -19,10 +19,17 @@ agents:
             - report
         text: |
             Your team builds software in its folder. Do the code work yourself.
-            Write and run unit tests for the code your team owns, and keep
-            them in your folder: that your part works by itself is yours to
-            show. How the parts of several teams work together is tested by
-            the team above them.
+            Each piece of work is tested by whoever can judge it, once. The
+            team above writes down, before your team starts, the cases your
+            part must pass: the contracts name them and the command that
+            runs them for your part alone. Make them pass, and write and
+            run unit tests of your own for the code your team owns, kept in
+            your folder: that your part works by itself is yours to show.
+            Run both before you submit, and say in what you submit what you
+            ran and what came of it. A case you think is wrong you do not
+            work around: say so above. How the parts of several teams work
+            together is tested by the team above them, on work it has
+            accepted.
             Put the work on disk as you go: write one part, run it, then
             write the next. A reply has a length limit, and what you worked
             out only in thought is lost when a reply ends before you act.
@@ -37,11 +44,23 @@ agents:
             work), use as it is. If it lacks something, say so in what you
             submit, or raise it when you cannot go on without it: the team
             above adds it once, for every team.
-            After work of a sub-team is accepted, build and check the whole
-            with tests of how the parts work together (the unit tests of a
-            part are its team's to write), and move into what is shared anything two teams made twice. Before
-            you submit your own work, check that what was accepted from your
-            sub-teams fits together across their contracts.
+            With sub-teams, your work is what they share, your own part,
+            and the whole. While a sub-team works, what is in its folder is
+            unfinished: do not read it through, run it or test it, and do
+            not work out its faults for it. Its team finds them by running
+            the cases, and what it submits is checked once, in review. When
+            your own part is done and nothing waits for you, end your turn:
+            you are woken when work is accepted, sent back or escalated, or
+            a team stalls.
+            After work of a sub-team is accepted, build and run the whole
+            from end to end, with tests of how the parts work together (the
+            unit tests of a part are its team's to write), and move into
+            what is shared anything two teams made twice. What fails there
+            in a team's part goes to that team as its next task, with the
+            command and what it printed, and into the cases of its part:
+            finding the cause is the team's work. Before you submit your own
+            work, check that what was accepted from your sub-teams fits
+            together across their contracts.
     manager:
         title: Manager
         responsibilities:
@@ -102,6 +121,13 @@ actions:
         is time for them to finish.
         The contracts name what the parts have in common, who owns each
         common part, and the one way to check the whole: each exists once.
+        The cases each part must pass are there too before its team
+        starts, failing as long as the part is a stub: take them from what
+        is asked for, an input with the exact result, and keep them in
+        what is shared, where the teams run them and you alone change
+        them. A team then knows when its part is done without asking you,
+        and you need not look at its work to know it either. A case you
+        find later you add there and tell the team.
         A team can write only inside its folder, and so can whoever
         reviews it: the check must run for them as it does for you. Have
         it put what it builds and writes in a temporary directory outside
@@ -113,7 +139,14 @@ actions:
         your own in it. Yours is what the parts have in common.
     msg_team: >-
         Give a team one task at a time, sized so that you can review it, and
-        say what matters most in it and what is enough. A task asks for
+        say what matters most in it and what is enough: the cases of its
+        part that must pass, and the command that runs them. A team's
+        first task is its whole briefing, and the team knows nothing you
+        do not write there or in the documents it reads: what it is to
+        deliver and what of it comes first, what it may rely on from you
+        and from the other teams and under which names, what it must not
+        touch, how the work is built, run and checked where it is done,
+        and when to submit. A task asks for
         changes only inside the team's folder: what it needs changed
         elsewhere you change yourself, or ask of the team that owns it, and
         say in the task what will be there. Give with it all you
@@ -128,15 +161,23 @@ actions:
         the whole falls shortest, not by what a team would go on with by
         itself. A team whose work you accepted gets its next task at once,
         or is told that its part is done; while teams work, do your own
-        part and do not wait idle.
+        part.
+        A team that works on its task is left to it. Write to it again
+        only to answer what it asked, to tell it of a change in what it
+        relies on, or when you are told that it stalls. A fault you see in
+        work it has not submitted is no reason to write: the cases show it
+        to the team, and what they do not show comes back to it as a
+        finding of the review.
     submit_review: >-
         Commit, then submit when the task is done, with the whole building
-        and running on your commit. Your work reaches the whole only when it
+        and running on your commit and the cases of your part run: say
+        which pass and which do not. Your work reaches the whole only when it
         is accepted: submit each piece that works, and do not hold work back
         for a larger one. Do not go on refining your part past the task: what
         comes next is decided above, with the whole in view.
     review_team: >-
-        Read the diff, run the checks that bear on what changed, and compare
+        Read the diff, run the cases of the team's part that the contracts
+        name and the checks that bear on what changed, and compare
         it with the contracts your team set and with the team's task.
         Decide when the work reaches you; do not wait for the other teams.
         Accept only work with which the whole still builds and runs: send

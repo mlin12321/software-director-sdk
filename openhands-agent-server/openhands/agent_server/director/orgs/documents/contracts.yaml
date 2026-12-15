@@ -9,7 +9,10 @@ tool_description: >-
     `str_replace` to change one place, `insert` to add text after a line, or
     at the end with no `insert_line`. Write them before you propose
     sub-teams: types, endpoints, file formats, everything the sub-teams have
-    to respect, since they cannot see each other's work. Write
+    to respect, since they cannot see each other's work. Say for each
+    sub-team what it provides, under which names, what it may rely on from
+    the others, and how it is shown that its part does what was promised:
+    the cases it must pass and the command that runs them. Write
     there too what they share: what more than one of them uses and where it
     is, and what you found out that each would otherwise find out again. The
     contracts are kept outside the working tree. Every sub-team reads them
@@ -23,7 +26,11 @@ rules:
     writer: >-
         Before you propose sub-teams, write what they must keep between them
         with `write_contracts`: your {manager} reads the contracts with the
-        proposal, and each sub-team is told them. Name there what more
+        proposal, and each sub-team is told them. Say there for each
+        sub-team what it provides, what it may rely on, and the cases that
+        show its part keeps its promises, with the command that runs them:
+        a sub-team works to those, and its work is reviewed against them.
+        Name there what more
         than one sub-team uses and where it is, and write down what you
         already found out that they need, so that no sub-team looks into it
         again: the cases, the exact results, the pitfalls.
