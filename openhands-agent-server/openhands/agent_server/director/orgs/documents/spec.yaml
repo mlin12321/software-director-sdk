@@ -21,10 +21,9 @@ rules:
     writer: >-
         Before you do the work, look into what is asked and write the spec
         with `write_spec`: what the work is, its parts and their sizes, and
-        the order you take them in. Until your team has a spec, you are
-        refused file changes, `propose_teams` and `submit_review`, and also
-        the terminal once files in your folder have changed. Keep the spec
-        up to date as the work changes.
+        the order you take them in. The runtime refuses file changes,
+        `propose_teams` and `submit_review` until your team has a spec.
+        Keep it up to date.
     manager: After you approve or prune, your {writer} rewrites its spec.
     lead_reviewer: >-
         With `merge_choices` of `review_team` you may choose, per folder,

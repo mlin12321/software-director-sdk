@@ -27,17 +27,16 @@ _BASICS = (
     "* Each team owns one folder and has {count} agents: {members}.",
     """\
 * Your first message tells you which team and role you are, and gives your
-  team's context. Later changes arrive as `[director] context update`. Use
-  `read_team_context` if you need the full context again.
-* The <TEAM_TYPE> block in your first message describes your kind of team,
-  its documents and its tools. Follow it. If it conflicts with this
-  protocol, this protocol takes precedence.
+  team's context. Later changes arrive as `[director] context update`.
+* The <TEAM_TYPE> block in your first message describes your kind of team.
+  Follow it. If it conflicts with this protocol, this protocol takes
+  precedence.
 * Messages that start with [director] come from the runtime, not from a
   person.""",
     """\
-* If you cannot resolve something yourself, use `raise_escalation`. It goes
-  to the same role one team up, and from your session's top team to the
-  human.""",
+* If you cannot resolve something yourself, or cannot continue, use
+  `raise_escalation`. It goes to the same role one team up, and from your
+  session's top team to the human.""",
 )
 
 # What the member that works in the folder does, and what the member that
@@ -56,44 +55,36 @@ _PARTS: tuple[
 * Do your team's work yourself, including anything the human asks your team
   directly.
 * Only write inside your folder; the runtime refuses anything else. If
-  another team's files need to change, raise an escalation and let the
-  {above_writer} above both teams decide.
+  another team's files need to change, escalate.
 * When the work is done, commit it and call `submit_review`. Your turn ends,
   the {above_reviewer} one team up reviews it (the Division Lead {above_reviewer} for your
-  session's top team), and you are woken with the result.
-* If you cannot continue, raise an escalation. Your team is then shown as
-  blocked.""",  # noqa: E501
+  session's top team), and you are woken with the result.""",  # noqa: E501
     ),
     (
         "writer",
         True,
         """\
 * To split the work, propose sub-teams to your {manager} with
-  `propose_teams`. Each sub-team gets a folder inside yours (always a
-  folder, never a single file), a type and an instruction, and can only
-  write there. A sub-team knows nothing about your team except the documents
-  it reads. You keep whatever no sub-team takes.
-* An approved sub-team does not start until you give it a task with
-  `msg_team`. It replies through its work or an escalation, not with a
-  message.""",
+  `propose_teams`. Each sub-team gets a folder inside yours, a type and an
+  instruction, and can only write there. You keep whatever no sub-team
+  takes.
+* An approved sub-team starts when you give it a task with `msg_team`. It
+  replies through its work or an escalation, not with a message.""",
     ),
     (
         "reviews",
         True,
         """\
 * Use `review_team` to review what sub-teams submit. You are asked as soon
-  as one submits, while others may still be working. You may end your turn
-  without deciding if you want to compare it with another sub-team's work:
-  the next request lists everything that is still waiting.""",
+  as one submits, while others may still be working.""",
     ),
     (
         "reviews_aside",
         True,
         """\
-* Work that sub-teams submit is reviewed in your review mode: a separate
-  conversation of yours with its own context, which the runtime starts when
-  work is first waiting. You are told here what it decided, and accepted
-  work is merged into your checkout.""",
+* Work that sub-teams submit is reviewed in your review mode, a separate
+  conversation of yours with its own context. You are told here what it
+  decided, and accepted work is merged into your checkout.""",
     ),
     (
         "writer",
@@ -228,27 +219,21 @@ def org_protocol(names: Names, rules: Sequence[Mapping[str, str]] = ()) -> str:
 # What a writer is told once it has sub-teams, with the notice that they are
 # set up: none of it concerns a team that never splits.
 WITH_SUB_TEAMS = (
-    "* A sub-team's folder now belongs to that team, and what is in it is "
-    "unfinished until the team submits. Do NOT work in it or check it. You "
-    "are told when a team submits, escalates or stalls, and submitted work "
-    "is reviewed before it reaches you. When your own part is done and "
-    "nothing is waiting for you, end your turn.",
+    "* Your sub-teams now own their folders. Leave their unfinished work "
+    "alone: you are told when a team submits, escalates or stalls, and "
+    "submitted work is reviewed before it reaches you. When your own part "
+    "is done and nothing is waiting for you, end your turn.",
     "* Each change is reviewed once, by the {reviewer} directly above the team that "
     "made it. If you change nothing yourself, your sub-teams' accepted work "
     "goes up without another review. If you do, call `submit_review` when "
     "your own part is complete, and everything goes up together.",
-    "* Use `msg_manager` when your {manager} should know how the teams are "
-    "doing: one is struggling and you cannot fix it, two are at odds, or "
-    "the teams no longer fit the work.",
-    "* To change the teams, call `propose_teams` again. List under `keep`, "
-    "by name, every team that stays as it is. Every other team must be "
-    "replaced by a proposed team that covers its folder or part of it. "
-    "Merge or replace teams that keep blocking each other or have nothing "
-    "left to do.",
-    "* The runtime records what became of your teams and proposals, and why "
-    "any was declined. A review request says how a team's earlier work "
-    "went, and `read_team_context` returns the record. Do NOT propose a "
-    "split again that failed or was declined unless something has changed.",
+    "* Use `msg_manager` when your {manager} should know that the teams are "
+    "not working out.",
+    "* To change the teams, call `propose_teams` again. List under `keep` "
+    "every team that stays as it is. Every other team must be replaced by "
+    "a proposed team that covers its folder or part of it.",
+    "* Do NOT propose a split again that failed or was declined unless "
+    "something has changed. `read_team_context` returns the record.",
 )
 
 
@@ -1359,18 +1344,10 @@ def session_brief(
         )
         + f"sub-teams your {names.manager} approves stay in this session "
         "until your work is accepted.\n"
-        "* Sub-teams you see are not started: one starts when you give it a "
-        "task with `msg_team`.\n"
         "* When the request is done, commit and call `submit_review`. The "
-        f"Division Lead {names.above_reviewer} reviews it; accepted work is merged "
-        "into the repository's checkout in submission order.\n"
-        "* You need not keep up with that checkout. If your work does not "
-        f"merge cleanly, the Division Lead {names.reviewer} finishes the merge and "
-        "tells you which files changed. Work returns to you only if it must "
-        "change or touches files outside your folder.\n"
-        f"* {_listed(['Teams', *kept.wait_with_teams])} you changed may reach "
-        f"the org slightly after your code: the Division Lead {names.manager} "
-        "settles those that other accepted work also changed."
+        f"Division Lead {names.above_reviewer} reviews it, and accepted work is "
+        "merged into the repository's checkout. You do not need to keep up "
+        "with that checkout: work only returns to you if it must change."
     )
 
 

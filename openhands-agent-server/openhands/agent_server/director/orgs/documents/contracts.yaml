@@ -22,17 +22,14 @@ rules:
         Put promises only there, not in a spec. Use what the contracts name
         as shared instead of building your own.
     writer: >-
-        Before you propose sub-teams, use `write_contracts` to write the
-        contracts: what each sub-team provides and may rely on, the cases
-        its part must pass and the command that runs them, what the
-        sub-teams share, and what you already found out that they need.
-        Your {manager} reads them with the proposal, and every sub-team
-        works to them and is reviewed against them.
+        Before you propose sub-teams, write the contracts with
+        `write_contracts`: what each sub-team provides and may rely on, the
+        cases its part must pass with the command that runs them, and what
+        the sub-teams share. Your {manager} reads them with the proposal,
+        and every sub-team works to them and is reviewed against them.
     reviewer: >-
-        After you accept work with `review_team`, use `write_contracts` to
-        add what all your sub-teams may now rely on and what that work
-        found out that the others need. They are told with their next
-        message.
+        After you accept work, use `write_contracts` to add anything the
+        other sub-teams can now rely on.
     lead_reviewer: >-
         Contracts are not yours: the Division Lead {manager} settles them
         with the teams.
