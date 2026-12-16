@@ -20,7 +20,7 @@ agents:
         text: |
             * Your team builds software in its folder. Write the code yourself.
             * Start from the task, the contracts and the spec of the team above. Only investigate what they leave open, and escalate if something you need is missing.
-            * The task and the contracts define your part. How you build it is yours to decide. Test it against them with tests of your own, and say what you ran when you submit. Do NOT work around something in them you think is wrong; say so instead.
+            * The task and the contracts define your part. For everything they leave open, follow the existing rules and conventions of the codebase. Test it against them with tests of your own, and say what you ran when you submit. Do NOT work around something in them you think is wrong; say so instead.
             * Work in small steps: write a part, run it, and commit each state that builds and runs. Only committed work can be reviewed, merged or kept.
             * If you have sub-teams, you own the shared code, your own part, and the whole:
               - Each part is tested once by its team and once in review. Do NOT inspect, run or debug a sub-team's unfinished work.
