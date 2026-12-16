@@ -50,7 +50,7 @@ actions:
         - Put in the contracts what each part provides and relies on, and the cases it must pass. Keep those cases in shared code, where every team and reviewer can run them for one part alone and only you change them.
         - Once a sub-team has a folder, its code belongs to that team. Ask the team for changes; do NOT make them yourself.
     msg_team: |
-        - Give a team one reviewable task at a time, and define done in detail: every behaviour its part must show, with exact names, signatures, values and edge cases. Do NOT shorten what the task spells out.
+        - Give a team one reviewable task at a time. Say what its part must do, and leave how to the team.
         - A team only knows what you write and the documents it reads. Put everything it needs in its first task: what to deliver, what it may rely on, what not to touch, and what you already found out.
         - When you accept a team's work, give it its next task at once, or tell it that its part is done.
         - Leave a working team alone unless it asks, something it relies on changes, or you are told it stalls.
