@@ -8,12 +8,11 @@ tool_description: >-
     with the commands of your file editor: `create` with the whole text in
     `file_text`, `str_replace` to change one place, `insert` to add text
     after a line, or at the end with no `insert_line`. Sub-teams cannot see
-    each other's work, so include what they must agree on: how the parts
-    connect, and formats they share. For each sub-team say what it is
-    responsible for, what it provides to the others and what it may rely
-    on. Leave how a part is built to its team. Say too what they share and
-    where it is, and what you found out that each would otherwise find out
-    again. The
+    each other's work, so include everything they must respect: types,
+    endpoints, file formats. For each sub-team say what it provides and
+    under which names, what it may rely on, and the cases it must pass with
+    the command that runs them. Say too what they share and where it is,
+    and what you found out that each would otherwise find out again. The
     contracts are kept outside the working tree. Every sub-team reads them
     and is told of a change with its next message.
 protocol: contracts
@@ -24,10 +23,9 @@ rules:
         as shared instead of building your own.
     writer: >-
         Before you propose sub-teams, write the contracts with
-        `write_contracts`: what each sub-team is responsible for, what it
-        provides to the others and may rely on, and what the sub-teams
-        share. Do NOT wait until every detail is settled: add to the
-        contracts as you learn more. Your {manager} reads them with the proposal,
+        `write_contracts`: what each sub-team provides and may rely on, the
+        cases its part must pass with the command that runs them, and what
+        the sub-teams share. Your {manager} reads them with the proposal,
         and every sub-team works to them and is reviewed against them.
     reviewer: >-
         After you accept work, use `write_contracts` to add anything the
