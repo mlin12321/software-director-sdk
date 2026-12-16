@@ -839,6 +839,13 @@ def review_decided(
     )
 
 
+WHOLE_TASK = (
+    "The whole task, as the team at the top was given it (read-only). Your "
+    "task above says which part is yours. For that part, everything this "
+    "text asks is required:"
+)
+
+
 def brief(
     place: SessionTeam,
     role: str,
@@ -850,11 +857,14 @@ def brief(
     works: bool,
     titles: Mapping[str, str],
     role_said: str = "",
+    whole: str = "",
     names: Names,
 ) -> str:
     """The first message of an agent: who it is and what it works to.
 
     Args:
+        whole: The task of the team at the top of its session, for a team
+            below it: what its own task was cut from, word for word.
         role_said: How the org works and what its part in it is.
         documents: What its team's documents say, as each has it said.
         works: Whether it is the member that works in the team's folder;
@@ -878,6 +888,8 @@ def brief(
     if kind:
         lines += ["", kind]
     lines += ["", "Task of the team:", task]
+    if whole:
+        lines += ["", WHOLE_TASK, whole]
     lines += _of_the_team(documents, context)
     lines.append("")
     if works:
@@ -1295,6 +1307,16 @@ def event_request(
     return f"{text}{said}\n\nThe event as it was received:\n```json\n{shown}\n```"
 
 
+_SESSION_BRIEF = "\n\n[director] You are the "
+
+
+def request_of(task: str) -> str:
+    """What was asked of the team a session starts with, without what
+    :func:`session_brief` told its writer after it."""
+    asked, found, _ = task.rpartition(_SESSION_BRIEF)
+    return asked if found else task
+
+
 def session_brief(
     team: SessionTeam,
     title: str,
@@ -1314,7 +1336,7 @@ def session_brief(
         else " No other session works on the team's folder just now."
     )
     return (
-        f"\n\n[director] You are the {names.writer} of {team.title!r} in the session "
+        f"{_SESSION_BRIEF}{names.writer} of {team.title!r} in the session "
         f"{title!r}, opened for this request.\n"
         "* Each request gets a session with its own checkout and branch."
         f"{beside} `other_sessions_of_your_team` in your context names them.\n"

@@ -525,6 +525,9 @@ async def test_a_team_starts_with_the_first_message_from_the_ic_above(
     )
     assert launcher.messages_to(ic(service, API))[-1].endswith("And GET.")
     assert node(service, "apps.web").agents == []
+    # A task cut from the whole may leave out what the whole asks: the
+    # member that works is given the task of the top team, word for word.
+    assert "everything this text asks is required:\nBuild\n\n" in start.task
 
 
 async def test_a_message_from_the_human_starts_the_team_in_a_session_of_its_own(

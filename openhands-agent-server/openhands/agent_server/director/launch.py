@@ -15,6 +15,7 @@ from openhands.agent_server.conversation_service import (
     ToolParams,
     UnavailableAgentTool,
 )
+from openhands.agent_server.director.environment import shells
 from openhands.agent_server.director.headline import (
     TeamSummary,
     parse_summary,
@@ -64,6 +65,7 @@ from openhands.sdk.profiles.resolver import ProfileNotFound
 from openhands.sdk.security.confirmation_policy import NeverConfirm
 from openhands.sdk.tool.client_tool import ClientToolRegistrationError
 from openhands.sdk.tool.spec import Tool
+from openhands.tools.terminal.impl import TerminalExecutor
 
 
 logger = get_logger(__name__)
@@ -263,6 +265,15 @@ class TeamLauncher(Protocol):
     def on_resume(self, adapter: ResumeAdapter) -> Callable[[], None]:
         """Pass the saved agent of any conversation that is loaded again
         through ``adapter`` before it starts, until stopped."""
+        ...
+
+    def fresh_shell(self, conversation_id: UUID, *, always: bool) -> bool:
+        """Start the shell of a conversation's terminal again, as it was
+        given, if it has exited or ``always``. Safe from any thread.
+
+        Returns:
+            Whether the terminal has a new shell now.
+        """
         ...
 
     async def summarize(self, conversation_id: UUID, task: str) -> TeamSummary | None:
@@ -652,6 +663,20 @@ class ConversationTeamLauncher:
 
     def on_resume(self, adapter: ResumeAdapter) -> Callable[[], None]:
         return self._conversations.add_resume_adapter(adapter)
+
+    def fresh_shell(self, conversation_id: UUID, *, always: bool) -> bool:
+        running = (self._conversations._event_services or {}).get(conversation_id)
+        try:
+            agent = running.get_conversation().agent if running else None
+            tool = agent.tools_map.get("terminal") if agent else None
+        except (RuntimeError, ValueError):
+            return False
+        executor = getattr(tool, "executor", None)
+        if not isinstance(executor, TerminalExecutor):
+            return False
+        if not always and not shells.has_exited(executor):
+            return False
+        return shells.start_again(executor)
 
     async def summarize(self, conversation_id: UUID, task: str) -> TeamSummary | None:
         agent = await self._agent(conversation_id)

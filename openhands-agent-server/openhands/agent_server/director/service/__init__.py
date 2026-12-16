@@ -310,6 +310,9 @@ class DirectorService:
             environment=self.environment,
             find_org=self.org_load.find_org,
             record_need=self.team_history.record_need,
+            fresh_shell=lambda conversation, always: (
+                self.agent_launch.require().fresh_shell(conversation, always=always)
+            ),
             missing_before_work=lambda team: (
                 self.org_settings.team_documents().missing_before_work(
                     self.team_types.reader_of(team)

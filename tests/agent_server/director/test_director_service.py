@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from openhands.agent_server.director import agent_actions
+from openhands.agent_server.director.environment import shells
 from openhands.agent_server.director.environment.git.cli import common_dir
 from openhands.agent_server.director.environment.git.git_store import ORG_REF
 from openhands.agent_server.director.headline import TeamSummary
@@ -39,6 +40,7 @@ from openhands.tools.gemini.read_file.definition import ReadFileAction
 from openhands.tools.glob.definition import GlobAction
 from openhands.tools.grep.definition import GrepAction
 from openhands.tools.terminal.definition import TerminalAction
+from openhands.tools.terminal.impl import TerminalExecutor
 from tests.agent_server.director.conftest import (
     MANAGER_ROLE,
     ORG_PROTOCOL,
@@ -1175,17 +1177,54 @@ def shell_of(params: object) -> str:
     return Path(terminal["shell_path"]).read_text()
 
 
-async def test_a_confined_terminal_is_not_reset(confining: DirectorService, repo: Path):
+async def test_a_confined_terminal_is_reset_by_the_org(
+    confining: DirectorService, launcher: FakeLauncher, repo: Path
+):
     """The session a reset makes is not the one the terminal was given, so
-    on a machine with tmux it would be a shell outside the sandbox."""
+    on a machine with tmux it would be a shell outside the sandbox: the org
+    starts the shell it gives again, and the reset itself is not carried out."""
     await confining.session_lifecycle.create_org(org_request(repo))
     await confining.work_queue.settled()
     ic = agent_conversation(node(confining, "root"), "ic")
     reset = TerminalAction(command="", reset=True)
-    assert "The terminal is not reset here" in (
+    assert "The terminal has a new shell" in (
         attempt(confining, ic, "terminal", reset) or ""
     )
+    assert launcher.fresh_shells == [UUID(ic)]
     assert attempt(confining, ic, "terminal", TerminalAction(command="ls")) is None
+    assert launcher.fresh_shells == [UUID(ic)]
+
+
+async def test_a_confined_shell_that_exited_is_started_again(
+    confining: DirectorService, launcher: FakeLauncher, repo: Path
+):
+    """A command that ends in `exit` closes the shell, and every command
+    after it would only be told so."""
+    await confining.session_lifecycle.create_org(org_request(repo))
+    await confining.work_queue.settled()
+    ic = agent_conversation(node(confining, "root"), "ic")
+    launcher.exited_shells.add(UUID(ic))
+    assert attempt(confining, ic, "terminal", TerminalAction(command="ls")) is None
+    assert launcher.fresh_shells == [UUID(ic)]
+
+
+def test_a_terminal_is_given_the_shell_it_was_started_with_again(tmp_path: Path):
+    """The real terminal: after `exit` it answers nothing, and the shell it
+    is given then is the one it was started with."""
+    shell = tmp_path / "shell.sh"
+    shell.write_text('#!/bin/sh\nexport HELD=yes\nexec bash "$@"\n')
+    shell.chmod(0o755)
+    executor = TerminalExecutor(
+        working_dir=str(tmp_path), terminal_type="subprocess", shell_path=str(shell)
+    )
+    try:
+        assert not shells.has_exited(executor)
+        executor(TerminalAction(command="exit 0"))
+        assert shells.has_exited(executor)
+        assert shells.start_again(executor)
+        assert "yes" in executor(TerminalAction(command="echo $HELD")).text
+    finally:
+        executor.close()
 
 
 async def test_a_long_sleep_at_the_terminal_is_refused(

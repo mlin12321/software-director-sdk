@@ -25,7 +25,7 @@ agents:
             * If you have sub-teams, you own the shared code, your own part, and the whole:
               - Each part is tested once by its team and once in review. Do NOT inspect, run or debug a sub-team's unfinished work.
               - After you accept work, build and run the whole end to end. If a team's part fails there, send the failure back to that team as its next task and add it to that part's cases.
-              - Do NOT watch or poll your sub-teams. Do your own part, then end your turn: you are woken when a team submits, escalates or stalls.
+              - Do NOT watch or poll your sub-teams. Finish your own part to the same standard of done you set for a team, then end your turn: you are woken when a team submits, escalates or stalls.
     manager:
         title: Manager
         responsibilities:
@@ -50,7 +50,7 @@ actions:
         - Put in the contracts what each part provides and relies on, and the cases it must pass. Keep those cases in shared code, where every team and reviewer can run them for one part alone and only you change them.
         - Once a sub-team has a folder, its code belongs to that team. Ask the team for changes; do NOT make them yourself.
     msg_team: |
-        - Give a team one reviewable task at a time, and say when it is done: the cases that must pass and the command that runs them.
+        - Give a team one reviewable task at a time, and define done in detail: every behaviour its part must show, with exact names, signatures, values and edge cases. Do NOT shorten what the task spells out.
         - A team only knows what you write and the documents it reads. Put everything it needs in its first task: what to deliver, what it may rely on, what not to touch, and what you already found out.
         - When you accept a team's work, give it its next task at once, or tell it that its part is done.
         - Leave a working team alone unless it asks, something it relies on changes, or you are told it stalls.

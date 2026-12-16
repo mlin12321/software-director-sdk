@@ -34,6 +34,7 @@ from openhands.agent_server.director.prompts import (
     brief as first_message,
     hand_over_brief,
     left_for_team,
+    request_of,
     review_brief,
     role_text,
 )
@@ -142,9 +143,24 @@ class TeamMemberStartService:
             works=role == self.team_types.team(place).writer,
             titles=self.team_types.type_of(place).titles,
             role_said=self.team_types.role_text(place, role),
+            whole=self._whole_task(place, role),
             names=self.team_types.team(place).names,
         )
         return text, json.dumps(steady(context))
+
+    def _whole_task(self, place: SessionTeam, role: str) -> str:
+        """What was asked of the team a session was opened at, for the member
+        that does the work of a team below it: the task that member is given
+        is cut from it and may leave out what it asks."""
+        store = self.org()
+        if role != self.team_types.team(place).writer or store.opens_session(place):
+            return ""
+        top: SessionTeam | None = place
+        while top is not None and not store.opens_session(top):
+            top = store.place(top.parent_id) if top.parent_id else None
+        if top is None:
+            return ""
+        return request_of(self.org_state.run_state().marked(TASK).get(top.id, ""))
 
     def _hand_over_briefing(self, place: SessionTeam, job: str) -> str:
         """The first message of an IC's hand-over conversation."""

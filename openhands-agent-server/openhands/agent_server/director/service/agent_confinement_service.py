@@ -105,6 +105,11 @@ RESET_REFUSED = (
 """A reset makes the new session with the backend left to auto-detection,
 which on a machine with tmux is a tmux session that never starts the shell
 the terminal was given: the sandbox."""
+RESET_DONE = (
+    "The terminal has a new shell. Environment variables and running "
+    "commands of the old one are gone. Run your command again without `reset`."
+)
+"""Said in place of a reset the org made itself, with the shell it gives."""
 # How many changed files a refusal names.
 _NAMED_CHANGES = 3
 # In the repository's git directory: the merges reviewers finish.
@@ -152,6 +157,9 @@ class AgentConfinementService:
     missing_before_work: Callable[[SessionTeam], str | None]
     """What a team's writer is told while a document its team needs before
     it works is not written (:meth:`TeamDocuments.missing_before_work`)."""
+    fresh_shell: Callable[[UUID, bool], bool] = lambda *_: False
+    """Starts the shell of a conversation's terminal again, as it was given,
+    if it has exited or always (:meth:`TeamLauncher.fresh_shell`)."""
     _bwrap: str | None = field(default=None, init=False)
     _tool_key: bytes | None = field(default=None, init=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False)
@@ -453,8 +461,13 @@ class AgentConfinementService:
         if store is None or event.action is None:
             return None
         action = event.action.model_dump()
-        if event.tool_name == _SHELL_TOOL and action.get("reset") and self.is_sandboxed:
-            return RESET_REFUSED
+        if event.tool_name == _SHELL_TOOL and self.is_sandboxed:
+            # A shell that exited is started again as it was given: the
+            # terminal's own reset would start one outside the sandbox.
+            asked = bool(action.get("reset"))
+            again = self.fresh_shell(conversation_id, asked)
+            if asked:
+                return RESET_DONE if again else RESET_REFUSED
         if event.tool_name == _SHELL_TOOL and not action.get("is_input"):
             waits = longest_sleep(str(action.get("command") or ""))
             if waits > LONGEST_SLEEP_SECONDS:
