@@ -44,7 +44,7 @@ documents:
     report: A decision and why, a setback, what failed.
 actions:
     propose_teams: |
-        - Split by concern. A sub-team owns a whole folder that holds one concern and its tests, and writes nowhere else. You own everything the parts share, and change it yourself.
+        - Split by concern. A sub-team owns the folder of the codebase its code belongs in, with its tests, and writes nowhere else. Do NOT create staging folders: work is merged where it was written. You own everything the parts share, and change it yourself.
         - Split parts that can be built and tested without each other. Keep work that shares files, or is small, in one team.
         - Before sub-teams start, commit a skeleton: the project builds and its entry point runs, with each part as a stub behind its final interface.
         - Put in the contracts what each part provides and relies on, and how to build and run the project.
