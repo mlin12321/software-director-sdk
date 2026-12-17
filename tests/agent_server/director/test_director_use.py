@@ -571,6 +571,63 @@ class _Held:
         return list(self.events)
 
 
+def _event_service(events: list, run_state_op, started: list | None = None):
+    """An event service as far as a message to an OpenHands agent uses it."""
+
+    async def stop_goal_loop():
+        return False
+
+    async def run(**_):
+        if started is not None:
+            started.append(len(events))
+
+    conversation = SimpleNamespace(
+        state=_Held(events), agent=object(), send_message=events.append
+    )
+    return SimpleNamespace(
+        get_conversation=lambda: conversation,
+        run_state_op=run_state_op,
+        stop_goal_loop=stop_goal_loop,
+        run=run,
+    )
+
+
+async def test_a_step_that_writes_its_calls_first_is_not_cut_by_a_message(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(launch, "OPEN_CALLS_POLL_SECONDS", 0.01)
+    call = _tool_call("call-1")
+    events: list = []
+    held = 0
+    started: list = []
+
+    async def run_state_op(fn, *args):
+        nonlocal held
+        held += 1
+        # A step takes the conversation just before the message does, and
+        # writes its result before the message looks again.
+        if held == 1:
+            events.append(call)
+        if held == 2:
+            events.append(_tool_result(call))
+        return fn(*args)
+
+    event_service = _event_service(events, run_state_op, started)
+
+    async def get_event_service(_):
+        return event_service
+
+    launcher = ConversationTeamLauncher(
+        cast(ConversationService, SimpleNamespace(get_event_service=get_event_service))
+    )
+    await launcher.send(uuid4(), "[director] Team 'API' submitted its work.")
+
+    kinds = [type(event).__name__ for event in events]
+    assert kinds == ["ActionEvent", "AgentErrorEvent", "Message"]
+    # The run is asked for once the message is written.
+    assert started == [3]
+
+
 async def test_a_message_is_not_written_between_tool_calls_and_their_results(
     monkeypatch: pytest.MonkeyPatch,
 ):
@@ -589,14 +646,7 @@ async def test_a_message_is_not_written_between_tool_calls_and_their_results(
             events.append(_tool_result(second))
         return fn(*args)
 
-    async def send_message(message, run):
-        events.append(message)
-
-    event_service = SimpleNamespace(
-        get_conversation=lambda: SimpleNamespace(state=_Held(events)),
-        run_state_op=run_state_op,
-        send_message=send_message,
-    )
+    event_service = _event_service(events, run_state_op)
 
     async def get_event_service(_):
         return event_service
@@ -623,14 +673,7 @@ async def test_a_message_is_sent_at_last_to_a_conversation_whose_calls_stay_open
     async def run_state_op(fn, *args):
         return fn(*args)
 
-    async def send_message(message, run):
-        events.append(message)
-
-    event_service = SimpleNamespace(
-        get_conversation=lambda: SimpleNamespace(state=_Held(events)),
-        run_state_op=run_state_op,
-        send_message=send_message,
-    )
+    event_service = _event_service(events, run_state_op)
 
     async def get_event_service(_):
         return event_service

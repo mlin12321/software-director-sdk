@@ -26,6 +26,7 @@ from openhands.agent_server.director.models import AgentKind, IsolationMode, Usa
 from openhands.agent_server.director.pricing import priced
 from openhands.agent_server.event_service import (
     ActionGuard,
+    ConversationAlreadyRunning,
     ConversationRunLimitExceeded,
     EventService,
     ResumeAdapter,
@@ -528,43 +529,64 @@ class ConversationTeamLauncher:
         if event_service is None:
             raise NotFound(f"Conversation {conversation_id} does not exist")
         message = Message(role="user", content=[TextContent(text=text)])
-        await self._between_steps(event_service)
-        try:
-            await event_service.send_message(message, True)
-        except ConversationRunLimitExceeded:
-            # The message is saved; only the run still has to start.
+        if isinstance(event_service.get_conversation().agent, ACPAgent):
+            # An agent that runs its own tools writes no calls of ours to
+            # stand between, and a message to it replaces its prompt.
             try:
-                await event_service.run(wait_for_capacity=True)
-            except ValueError:
-                # Already running, so the agent reads the message anyway.
-                pass
+                await event_service.send_message(message, True)
+            except ConversationRunLimitExceeded:
+                # The message is saved; only the run still has to start.
+                with suppress(ValueError):
+                    await event_service.run(wait_for_capacity=True)
+            return
+        await event_service.stop_goal_loop()
+        await self._write_between_steps(event_service, message)
+        try:
+            await event_service.run()
+        except (ConversationRunLimitExceeded, ConversationAlreadyRunning):
+            # The message is saved. A run that goes on reads it; one that
+            # is ending, or has no room yet, is started for it.
+            with suppress(ValueError):
+                await event_service.run_saved_message_when_free()
+        except ValueError:
+            pass
 
-    async def _between_steps(self, event_service: EventService) -> None:
-        """Wait until every tool call of the conversation has its result.
+    async def _write_between_steps(
+        self, event_service: EventService, message: Message
+    ) -> None:
+        """Write a message once every tool call of the conversation has its
+        result.
 
         A step writes its tool calls, lets go of the conversation for a
         moment before it runs them, and writes their results after. A
         message that is written in that moment stands between the calls and
         their results, and a model that wants each result right after its
         call (Bedrock, Anthropic) refuses the conversation from then on. The
-        director writes to agents at any time, so it waits here: the look is
-        taken with the conversation held, so it is after a step that has
-        begun to write. Calls that stay open (one that waits to be
-        confirmed) are waited for ``OPEN_CALLS_WAIT_SECONDS`` at most.
+        director writes to agents at any time, so the look and the write
+        are one hold of the conversation: a step cannot write its calls in
+        between. Calls that stay open (one that waits to be confirmed) are
+        waited for ``OPEN_CALLS_WAIT_SECONDS`` at most.
         """
-        state = event_service.get_conversation().state
+        conversation = event_service.get_conversation()
+        state = conversation.state
 
-        def calls_are_open() -> bool:
+        def write(anyway: bool) -> bool:
             with state:
-                return _has_open_calls(state.active_branch(OPEN_CALLS_LOOKED_AT))
+                if not anyway and _has_open_calls(
+                    state.active_branch(OPEN_CALLS_LOOKED_AT)
+                ):
+                    return False
+                conversation.send_message(message)
+                return True
 
         waited = 0.0
         while waited < OPEN_CALLS_WAIT_SECONDS:
-            if not await event_service.run_state_op(calls_are_open):
+            if await event_service.run_state_op(write, False):
                 return
             await asyncio.sleep(OPEN_CALLS_POLL_SECONDS)
             waited += OPEN_CALLS_POLL_SECONDS
         logger.warning("A message is sent to a conversation whose calls stay open")
+        await event_service.run_state_op(write, True)
 
     async def started(self, conversation_id: UUID) -> StartedAgent | None:
         event_service = await self._conversations.get_event_service(conversation_id)
