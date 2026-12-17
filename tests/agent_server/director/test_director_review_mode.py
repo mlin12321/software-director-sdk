@@ -143,7 +143,7 @@ async def test_the_ic_is_told_what_its_review_mode_decided(
     accepted = launcher.messages_to(ic(service))[-1]
     assert "In review mode you accepted the work of 'API'" in accepted
     assert "The task: done in the diff." in accepted
-    assert "give the team its next task" in accepted
+    assert "only to give it its next task" in accepted
 
 
 async def test_a_review_conversation_changes_no_file(

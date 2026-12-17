@@ -982,7 +982,8 @@ class ReviewService:
         self.message_delivery.notify(
             self.team_types.writer_conversation(place),
             f"The {names.reviewer} of {above.title!r} accepted your team's work"
-            + (" and it is merged into that team's checkout." if merged else "."),
+            + (" and it is merged into that team's checkout." if merged else ".")
+            + " Your part is done until a new task is sent to you.",
         )
         if merged:
             self.message_delivery.notify(

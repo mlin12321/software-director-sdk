@@ -20,7 +20,7 @@ If you are the IC
 * Your own `submit_review` is refused while a sub-team is working, is waiting for your review, or was sent back and has not resubmitted.
 * Use `resolve_escalation` to settle what their ICs escalate, or pass it up with the reason.
 * Before you do the work, look into what is asked and write the spec with `write_spec`: what the work is, its parts and their sizes, and the order you take them in. The runtime refuses file changes, `propose_teams` and `submit_review` until your team has a spec. Keep it up to date.
-* Before you propose sub-teams, write the contracts with `write_contracts`: what each sub-team provides and may rely on, the cases its part must pass with the command that runs them, and what the sub-teams share. Your Manager reads them with the proposal, and every sub-team works to them and is reviewed against them.
+* Before you propose sub-teams, write the contracts with `write_contracts`: what each sub-team provides and may rely on, how to build and run the project, and what the sub-teams share. Your Manager reads them with the proposal, and every sub-team works to them and is reviewed against them.
 * After you accept work, use `write_contracts` to add anything the other sub-teams can now rely on.
 </ORG_PROTOCOL>
 

@@ -673,6 +673,13 @@ def submit_review(service: DirectorService, caller: Caller, summary: str) -> str
     if node.parent_id is None:
         raise Conflict("A session's work is reviewed from here; nothing is submitted")
     session = store.session_of(node)
+    if review is None and node.set_aside is not None:
+        # A message from above took the accepted review away. With nothing
+        # committed since, the message asked for no new work.
+        if node.set_aside.commit == service.checkouts.version(Path(node.worktree_path)):
+            review = store.set_review(node.id, node.set_aside, set_aside=None).review
+        else:
+            store.update_place(node.id, set_aside=None)
     if (
         review is not None
         and review.state == "accepted"
@@ -688,7 +695,8 @@ def submit_review(service: DirectorService, caller: Caller, summary: str) -> str
         raise Conflict(
             "This work was accepted as it is, and nothing was committed "
             "since: there is nothing new to review. Your team's part is "
-            "done until a new task is sent to you."
+            "done until a new task is sent to you. If you were given one, do "
+            "it and commit it first."
         )
     _started_on(service, node)
     unfinished = [

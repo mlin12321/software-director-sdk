@@ -825,8 +825,8 @@ def review_decided(
             f"{team.title!r} (id {team.id}). It is being merged into your "
             "checkout; you are told if it cannot be. What the review found "
             f"done: {said.strip()}\n"
-            "Take it into your own work, then give the team its next task or "
-            "tell it that its part is done."
+            "Take it into your own work. The team is told and is done; write "
+            "to it only to give it its next task."
         )
     return "\n".join(
         [

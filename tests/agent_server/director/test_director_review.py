@@ -1015,3 +1015,40 @@ async def test_accepted_work_is_not_reviewed_again_while_nothing_new_is_committe
     commit(repo, "services/api/app.py", "order_id = '2'\n")
     more = await use(service, ic(service, "services.api"), SubmitReviewTool, DONE)
     assert not more.is_error
+
+
+async def test_a_message_to_an_accepted_team_asks_for_no_review_of_the_same_work(
+    service: DirectorService, launcher: FakeLauncher, repo: Path
+):
+    await split_root(service)
+    await api_submits(service, repo)
+    await use(service, ic(service), ReviewTeamTool, accept())
+    said = MsgTeamAction(team="services.api", text="Accepted. Your part is done.")
+    await use(service, ic(service), MsgTeamTool, said)
+    assert node(service, "services.api").review is None
+    asked = len(launcher.messages_to(reviewer(service)))
+
+    again = await use(service, ic(service, "services.api"), SubmitReviewTool, DONE)
+
+    assert again.is_error and "nothing new to review" in again.text
+    review = node(service, "services.api").review
+    assert review is not None and review.state == "accepted"
+    assert len(launcher.messages_to(reviewer(service))) == asked
+
+
+async def test_a_new_task_for_an_accepted_team_is_reviewed_once_it_is_committed(
+    service: DirectorService, repo: Path
+):
+    await split_root(service)
+    await api_submits(service, repo)
+    await use(service, ic(service), ReviewTeamTool, accept())
+    task = MsgTeamAction(team="services.api", text="Now add refunds.")
+    await use(service, ic(service), MsgTeamTool, task)
+    commit(repo, "services/api/app.py", "order_id = '2'\n")
+
+    more = await use(service, ic(service, "services.api"), SubmitReviewTool, DONE)
+
+    assert not more.is_error
+    team = node(service, "services.api")
+    assert team.review is not None and team.review.state == "pending"
+    assert team.set_aside is None

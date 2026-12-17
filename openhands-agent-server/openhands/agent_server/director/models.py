@@ -1694,6 +1694,14 @@ class SessionTeamInput(OrgNodeInput):
         default=None,
         description="The review of what the team last submitted.",
     )
+    set_aside: Review | None = Field(
+        default=None,
+        description=(
+            "The accepted review a message from the team above took away, "
+            "kept until the team commits again: what it submits unchanged "
+            "is that work, and the review stands."
+        ),
+    )
     stopped: Stopped | None = Field(
         default=None,
         description=(

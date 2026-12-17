@@ -10,8 +10,8 @@ tool_description: >-
     after a line, or at the end with no `insert_line`. Sub-teams cannot see
     each other's work, so include everything they must respect: types,
     endpoints, file formats. For each sub-team say what it provides and
-    under which names, what it may rely on, and the cases it must pass with
-    the command that runs them. Say too what they share and where it is,
+    under which names, and what it may rely on. Say how to build and run
+    the project, what the sub-teams share and where it is,
     and what you found out that each would otherwise find out again. The
     contracts are kept outside the working tree. Every sub-team reads them
     and is told of a change with its next message.
@@ -23,9 +23,8 @@ rules:
         as shared instead of building your own.
     writer: >-
         Before you propose sub-teams, write the contracts with
-        `write_contracts`: what each sub-team provides and may rely on, the
-        cases its part must pass with the command that runs them, and what
-        the sub-teams share. Your {manager} reads them with the proposal,
+        `write_contracts`: what each sub-team provides and may rely on, how
+        to build and run the project, and what the sub-teams share. Your {manager} reads them with the proposal,
         and every sub-team works to them and is reviewed against them.
     reviewer: >-
         After you accept work, use `write_contracts` to add anything the
