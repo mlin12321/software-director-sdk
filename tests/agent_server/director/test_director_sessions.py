@@ -490,7 +490,7 @@ async def test_sub_teams_a_session_changes_are_its_own_until_its_work_is_accepte
     ]
 
 
-async def test_the_sessions_of_a_team_know_of_each_other_and_share_accepted_reports(
+async def test_the_sessions_of_a_team_know_of_each_other_and_share_reports(
     service: DirectorService,
 ):
     top = (await opened(service)).session.teams[0].id
@@ -510,9 +510,11 @@ async def test_the_sessions_of_a_team_know_of_each_other_and_share_accepted_repo
     other = service.team_context.context_of(node(service, API), "ic")
     session = service.team_context.context_of(node(service, top), "ic")
 
-    # What a session records is its own until its work is accepted.
-    assert reports(API) == [("ic", "Routes are typed.")]
-    assert reports(top) == [("ic", "Refunds are async.")]
+    # What a session reports is the team's at once: the other reads it too.
+    assert reports(API) == [
+        ("ic", "Routes are typed."),
+        ("ic in 'Refunds'", "Refunds are async."),
+    ]
     assert session["you"]["session"] == "Refunds"
     assert [found["team_id"] for found in session["other_sessions_of_your_team"]] == [
         node(service, API).id
@@ -842,7 +844,7 @@ async def test_work_that_meets_merged_work_is_reconciled_before_it_is_merged(
     ).text
 
     assert "Not merged yet" in asked
-    assert f"- {ROUTES}" in asked
+    assert f"* {ROUTES}" in asked
     assert "merged meanwhile: API · Refunds" in asked
     assert (repo / ROUTES).read_text() == "refunds\ntwo\nthree\nfour\nfive\n"
 

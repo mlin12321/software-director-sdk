@@ -18,27 +18,14 @@ agents:
         lead_tools:
             - report
         text: |
-            Your team builds software in its folder. Do the code work yourself.
-            Write and run unit tests for the code your team owns, and keep
-            them in your folder: that your part works by itself is yours to
-            show. How the parts of several teams work together is tested by
-            the team above them.
-            Commit each state that works, as you reach it: what is not
-            committed cannot be reviewed, taken up by others, or kept if you
-            are stopped. Build and run the whole before each commit: a commit
-            that does not build breaks everyone who takes it.
-            Start from what you were given: the task, the contracts and the
-            spec of the team above say what is already known. Find out for
-            yourself only what they leave open, and ask for what is missing.
-            What the contracts name as shared (code, data, a way to check the
-            work), use as it is. If it lacks something, say so in what you
-            submit, or raise it when you cannot go on without it: the team
-            above adds it once, for every team.
-            After work of a sub-team is accepted, build and check the whole
-            with tests of how the parts work together (the unit tests of a
-            part are its team's to write), and move into what is shared anything two teams made twice. Before
-            you submit your own work, check that what was accepted from your
-            sub-teams fits together across their contracts.
+            * Your team builds software in its folder. Write the code yourself.
+            * Start from the task, the contracts and the spec of the team above. Only investigate what they leave open, and escalate if something you need is missing.
+            * Your part is done when it does everything the task asks of it and keeps the contracts. Keep its tests in your folder, and say what you ran when you submit. For everything the task and the contracts leave open, follow the existing rules and conventions of the codebase. If a contract looks wrong, say so; do NOT work around it.
+            * Work in small steps: write a part, run it, and commit each state that builds and runs. Only committed work can be reviewed, merged or kept.
+            * If you have sub-teams, you own the shared code, your own part, and the whole:
+              - After you accept work, build the project and run it through its real entry point. If a team's part fails there, send the failure back to that team as its next task.
+              - Before you submit, check the whole against every area in your spec.
+              - Do NOT inspect, run or debug a sub-team's unfinished work, and do NOT poll your sub-teams. Finish your own part, then end your turn: you are woken when a team submits, escalates or stalls.
     manager:
         title: Manager
         responsibilities:
@@ -48,97 +35,32 @@ agents:
         lead_tools:
             - report
         text: |
-            Approve a proposal only if each sub-team is one clear concern,
-            its folder holds all that its work needs to change, what the
-            sub-teams share stays with the IC outside their folders, and
-            the work is worth a team.
-            Prune only a team that clearly cannot work: stuck, or repeating what
-            fails. Rare, never a precaution. Write to a slow team first, and judge a
-            team only after several tasks.
+            * Only approve a proposal if each sub-team is one clear concern, its folder holds everything its work must change, and the work is worth a team.
+            * Only prune a team that clearly cannot work, NEVER as a precaution. Message a slow team first.
 documents:
     spec: How your team works inside its folder.
     contracts: >-
         What teams promise each other: types, endpoints, file formats.
     report: A decision and why, a setback, what failed.
 actions:
-    propose_teams: >-
-        A sub-team is for owning a part of the code over time: its own
-        folder, its spec, its review. Work you hand off and take back within
-        one task (a survey, a look-up, a check) is not a reason for a team.
-        Split only by concern. Do not split work that needs constant
-        agreement, or is smaller than the cost of briefing and reviewing a
-        team. Work in parallel is a result of a good split, not a reason for
-        one. Decide early, once you know the parts: a team that starts late
-        cannot finish, and what it began is lost.
-        The split is yours to design, and so is what the parts have in
-        common. What several parts need (shared helpers, types, the entry
-        point, the configuration, files at the top) is yours: it stays
-        outside every sub-team's folder, you write it and you change it,
-        and the teams build on it. Files that several parts need are
-        therefore no reason against a split; they are your part of it.
-        Where the code as it stands does not keep the concerns apart, make
-        it so first: move what is shared out to where it is yours, and what
-        belongs to one concern into that concern's folder.
-        Each sub-team owns a folder, whole, and never a single file: the
-        folder holds a part of the code that is a concern of its own, and
-        the unit tests of that part. Draw each folder so that the team can
-        do all of its work by writing inside it and calling what is shared;
-        work that needs files of several folders goes to one team whose
-        folder holds them all, or stays with you. A team that needs
-        something of the shared code asks you, and you add it once, for
-        every team: answer at once, the team waits for it. A team that has
-        to write in another team's folder was cut wrong. Give a team work
-        that is worth a team and that stays bounded: more than one function
-        or one file, less than it could not finish or you could not review.
-        Before sub-teams start, the whole builds and runs from end to end,
-        however little it does yet, and what the teams will call and what
-        they must provide is there in the code under the names and
-        signatures they will use: a way to check the work is not yet that.
-        Keep it to that: write what is shared, and leave each part's own
-        work as a stub for its team, so that the teams start while there
-        is time for them to finish.
-        The contracts name what the parts have in common, who owns each
-        common part, and the one way to check the whole: each exists once.
-        A team can write only inside its folder, and so can whoever
-        reviews it: the check must run for them as it does for you. Have
-        it put what it builds and writes in a temporary directory outside
-        the repository, let it be run for one part alone, and keep it
-        short enough to run after every change.
-        A sub-team starts from code that runs, not from a description. Once
-        a sub-team has a folder, the code in it is that team's: ask the team
-        for a change there, do not write it yourself, and keep nothing of
-        your own in it. Yours is what the parts have in common.
-    msg_team: >-
-        Give a team one task at a time, sized so that you can review it, and
-        say what matters most in it and what is enough. A task asks for
-        changes only inside the team's folder: what it needs changed
-        elsewhere you change yourself, or ask of the team that owns it, and
-        say in the task what will be there. Give with it all you
-        already know that the team needs to do it: the cases, the exact
-        results you saw, the pitfalls, where to look. Name what there is
-        to read and where it is: the shared code the team is to call, the
-        documents, examples and tests that say what its part must do, the
-        code elsewhere that does something alike. Say as well what you
-        looked for and found is not there, or is not to be used, so that
-        no team looks for it again. What you leave out the team finds out
-        again, at your cost. Choose each next task by where
-        the whole falls shortest, not by what a team would go on with by
-        itself. A team whose work you accepted gets its next task at once,
-        or is told that its part is done; while teams work, do your own
-        part and do not wait idle.
-    submit_review: >-
-        Commit, then submit when the task is done, with the whole building
-        and running on your commit. Your work reaches the whole only when it
-        is accepted: submit each piece that works, and do not hold work back
-        for a larger one. Do not go on refining your part past the task: what
-        comes next is decided above, with the whole in view.
-    review_team: >-
-        Read the diff, run the checks that bear on what changed, and compare
-        it with the contracts your team set and with the team's task.
-        Decide when the work reaches you; do not wait for the other teams.
-        Accept only work with which the whole still builds and runs: send
-        back what breaks it, and say what broke. You change nothing
-        yourself: what must change goes back as a finding.
+    propose_teams: |
+        - Split by concern. A sub-team owns the folder of the codebase its code belongs in, with its tests, and writes nowhere else. Do NOT create staging folders: work is merged where it was written. You own everything the parts share, and change it yourself.
+        - Split parts that can be built and tested without each other. Keep in one team work whose parts change the same code, or that is small. Files that only wire the parts in, such as exports or a build list, are yours and are no reason to keep parts together.
+        - Before sub-teams start, commit a skeleton: the project builds and its entry point runs, with each part as a stub behind its final interface.
+        - Put in the contracts what each part provides and relies on, and how to build and run the project.
+        - Once a sub-team has a folder, its code belongs to that team. Ask the team for changes; do NOT make them yourself.
+    msg_team: |
+        - Give a team one reviewable task at a time: a piece it can build, test and submit by itself. Say what its part must do, and leave how to the team.
+        - A team only knows what you write and the documents it reads. Put everything it needs in its first task: what to deliver, what it may rely on, what not to touch, and what you already found out.
+        - An accepted team is done. Message it only to give it its next task.
+        - Leave a working team alone unless it asks, something it relies on changes, or you are told it stalls.
+    submit_review: |
+        - Commit and submit when the task is done, your tests pass and the project still builds with your part. Say what you ran.
+        - Submit each working piece instead of holding it back, and do NOT keep refining past the task.
+    review_team: |
+        - Review the diff against what the task asks of that part and the contracts, and run the team's tests.
+        - Only accept work that leaves the whole building and running. Otherwise send it back with what must change. Do NOT fix it yourself.
+        - Decide when the work arrives. Do NOT wait for other teams.
 review:
     checklist_skill: codereview
     checklist: |

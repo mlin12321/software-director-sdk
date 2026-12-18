@@ -79,7 +79,7 @@ def test_the_shipped_default_type_says_something_to_both_roles():
 
     kind = types["software-engineer"]
     assert kind.text_for("ic").startswith('<TEAM_TYPE name="software-engineer">')
-    assert "Split only by concern" in kind.text_for("ic")
+    assert "Split by concern" in kind.text_for("ic")
     assert "one clear concern" in kind.text_for("manager")
 
 

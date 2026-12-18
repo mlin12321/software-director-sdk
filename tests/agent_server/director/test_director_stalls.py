@@ -828,7 +828,7 @@ async def test_an_ic_that_works_on_is_told_once_of_teams_with_nothing_to_do(
     clock.passes(1)
     await free_looked_at(service)
     [told] = told_of_free(service, launcher)
-    assert "- 'API' (id services.api" in told and "services/api: 5 min" in told
+    assert "* 'API' (id services.api" in told and "services/api: 5 min" in told
     # Web still owes its work: it is not such a team.
     assert "'Web'" not in told
     assert "give it to the team with `msg_team`" in told

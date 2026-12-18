@@ -355,7 +355,12 @@ class TeamHistoryService:
         reports = (
             team_memory.reports(node.boundary.path) if self.org().is_orgs(node) else []
         )
-        own = self.session_drafts.reports(node.id)
+        known = {report.id for report in reports}
+        own = [
+            report
+            for report in self.session_drafts.reports(node.id)
+            if report.id not in known
+        ]
         return sorted([*reports, *own], key=lambda report: report.at)
 
     def entries(self, team: TeamRef, name: str) -> list[Report]:
@@ -381,8 +386,17 @@ class TeamHistoryService:
             "session": self.org().session_title(place),
             "session_id": session_of(place),
         }
-        # Its session's alone until the session's work is accepted.
-        self.session_drafts.keep_report(
-            place.id,
-            entry.model_copy(update={"at": entry.at or instant(), **said_where}),
+        report = entry.model_copy(
+            update={
+                "id": entry.id or uuid4().hex,
+                "at": entry.at or instant(),
+                **said_where,
+            }
         )
+        # A report is the team's from when it is written, whatever becomes
+        # of the session's work: what was learnt holds either way. The
+        # session keeps it too, for what it hands in. A team the org does
+        # not have yet has no record to add to until it is accepted.
+        self.session_drafts.keep_report(place.id, report)
+        if self.org().is_orgs(place):
+            self.team_memory().add_report(place.boundary.path, report)

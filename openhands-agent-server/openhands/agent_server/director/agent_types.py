@@ -699,16 +699,24 @@ class TeamTemplate(BaseModel):
         if self.documents:
             lines += ["", "What your team keeps:"]
             lines += [
-                f"- {name}: {(text or '').strip()}"
+                f"* {name}: {(text or '').strip()}"
                 for name, text in self.documents.items()
             ]
         if actions:
             lines += ["", "What the director's tools mean for your team:"]
-            lines += [f"- `{name}`: {text.strip()}" for name, text in actions.items()]
+            lines += [_meaning(name, text.strip()) for name, text in actions.items()]
         body = "\n".join(lines).strip()
         if not body:
             return ""
         return f'<TEAM_TYPE name="{self.name}">\n{body}\n</TEAM_TYPE>'
+
+
+def _meaning(tool: str, text: str) -> str:
+    """What a tool means for a team: said in one line, or as the points
+    under the tool's name when the type lists several."""
+    if "\n" not in text:
+        return f"* `{tool}`: {text}"
+    return "\n".join([f"* `{tool}`:", *(f"  {line}" for line in text.split("\n"))])
 
 
 def read_type(

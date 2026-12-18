@@ -482,6 +482,23 @@ class RecordStore(ABC):
         raw = self.read(ROUTED_FILE)
         return ROUTED.validate_json(raw) if raw else []
 
+    def add_report(self, folder: str, report: Report) -> None:
+        """Add to what the members of the team of ``folder`` recorded,
+        unless a report of that id is there already."""
+        path = reports_file(folder)
+
+        def mutate(read: StoreReader) -> list[StoreChange]:
+            kept = parse_reports(read(path))
+            if any(known.id == report.id for known in kept):
+                return []
+            return [
+                StoreChange(
+                    path, serialize(REPORTS.dump_python(in_order([*kept, report])))
+                )
+            ]
+
+        self.commit(mutate, f"memory: report {path}")
+
     def replace_reports(
         self,
         folder: str,

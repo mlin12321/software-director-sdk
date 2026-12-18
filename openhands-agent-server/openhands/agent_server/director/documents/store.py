@@ -3,6 +3,7 @@
 A document is kept for the org once the work of the session that wrote it
 is accepted. Until then what a session writes is its own: it reads its own
 text, and every other session reads the org's.
+A log is the exception: what a team adds to one is the org's at once.
 
 The store keeps and gives back. It does not decide who may read or write a
 document, nor what one means.
@@ -111,9 +112,9 @@ class DocumentStore(ABC):
 
     @abstractmethod
     def append(self, team: TeamRef, name: str, entry: LogEntry) -> None:
-        """Add an entry to the log named ``name`` of a team, for its
-        session alone until its work is accepted. The store says when it
-        was added and in which session."""
+        """Add an entry to the log named ``name`` of a team. It is the
+        team's from then on, whatever becomes of the session's work. The
+        store says when it was added and in which session."""
 
 
 class RecordDocumentStore(DocumentStore):

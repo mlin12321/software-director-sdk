@@ -453,7 +453,7 @@ async def test_a_proposal_for_a_directory_says_what_was_declined_for_it_before(
 
     told = launcher.messages_to(manager(service))[-1]
     assert (
-        "- Sub-teams for apps/web, services/api were proposed before and "
+        "* Sub-teams for apps/web, services/api were proposed before and "
         "declined: API (services/api), Web (apps/web). Reason: Web and API "
         "share a schema; keep them together."
     ) in told
@@ -1109,3 +1109,30 @@ def test_a_proposed_sub_team_is_given_all_of_its_folder():
                 "writable": ["services/api/app.py"],
             }
         )
+
+
+def test_a_read_of_the_org_returns_no_more_than_the_terminal_does(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from openhands.agent_server.director.tools.catalog import (
+        READ_TEAM_ACTIVITY,
+        READ_TEAM_CONTEXT,
+    )
+    from openhands.tools.terminal.constants import MAX_CMD_OUTPUT_SIZE
+
+    long = "a" * 20_000 + "b" * 20_000
+    monkeypatch.setattr(agent_actions, "node_context", lambda *_: long)
+    monkeypatch.setattr(agent_actions, "team_activity", lambda *_: long)
+    service = cast(DirectorService, None)
+    caller = cast(agent_actions.Caller, None)
+
+    for spec in (READ_TEAM_CONTEXT, READ_TEAM_ACTIVITY):
+        returned = spec.act(service, caller, cast(Any, SimpleNamespace(team=None)))
+        assert len(returned) <= MAX_CMD_OUTPUT_SIZE
+        assert returned.startswith("aaa") and returned.endswith("bbb")
+        assert "<response clipped>" in returned
+    # What fits is returned as it is.
+    assert agent_actions.as_a_result("short") == "short"

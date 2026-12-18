@@ -605,7 +605,7 @@ async def test_a_hand_over_is_a_side_conversation_of_the_ic_with_its_own_briefin
     # The team still has its two agents and no third.
     assert [agent.role for agent in node(service, "root").agents] == ["ic", "manager"]
     orders = node(service, API).id
-    assert f"- Orders (id {orders}, services/api): Keep the orders" in told
+    assert f"* Orders (id {orders}, services/api): Keep the orders" in told
     assert "Its folder is now in the folder of Orders (services/api)." in told
     assert "Its reports, as one:\nSQLite, no cache." in told
     assert "The spec it wrote (old; it stays in services/api):\n# API by hand" in told
@@ -695,7 +695,7 @@ async def test_a_hand_over_conversation_that_did_nothing_leaves_it_to_the_ic(
     told = launcher.messages_to(ic(service))[-1]
     assert "It gave nothing to any team." in told
     assert (
-        "Still yours to do, since it was not done there:\n- Rewrite your own spec"
+        "Still yours to do, since it was not done there:\n* Rewrite your own spec"
         in told
     )
 

@@ -348,6 +348,9 @@ class FakeLauncher:
     full_for: int = 0
     root_error: Exception | None = None
     guards: list[ActionGuard] = field(default_factory=list)
+    # Conversations whose terminal's shell has exited, and those given a new one.
+    exited_shells: set[UUID] = field(default_factory=set)
+    fresh_shells: list[UUID] = field(default_factory=list)
     resume_adapters: list[ResumeAdapter] = field(default_factory=list)
     # What the model answers when asked to summarize a task; None: nothing.
     summary: TeamSummary | None = None
@@ -571,6 +574,13 @@ class FakeLauncher:
     def on_resume(self, adapter: ResumeAdapter) -> Callable[[], None]:
         self.resume_adapters.append(adapter)
         return lambda: self.resume_adapters.remove(adapter)
+
+    def fresh_shell(self, conversation_id: UUID, *, always: bool) -> bool:
+        if not (always or conversation_id in self.exited_shells):
+            return False
+        self.exited_shells.discard(conversation_id)
+        self.fresh_shells.append(conversation_id)
+        return True
 
     async def summarize(self, conversation_id: UUID, task: str) -> TeamSummary | None:
         if conversation_id not in self.known:

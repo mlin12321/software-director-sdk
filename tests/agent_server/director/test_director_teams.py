@@ -427,8 +427,8 @@ async def test_approved_teams_are_set_up_and_start_nothing(
     ]
     assert "a team starts when you give it its task with msg_team" in told
     # What only an IC with sub-teams must know comes with them.
-    assert "list under `keep`" in told
-    assert "goes on up without another review" in told
+    assert "List under `keep`" in told
+    assert "goes up without another review" in told
 
 
 async def test_a_split_says_what_the_ic_left_and_lets_it_finish_until_the_team_starts(
@@ -525,6 +525,9 @@ async def test_a_team_starts_with_the_first_message_from_the_ic_above(
     )
     assert launcher.messages_to(ic(service, API))[-1].endswith("And GET.")
     assert node(service, "apps.web").agents == []
+    # A task cut from the whole may leave out what the whole asks: the
+    # member that works is given the task of the top team, word for word.
+    assert "everything this text asks is required:\nBuild\n\n" in start.task
 
 
 async def test_a_message_from_the_human_starts_the_team_in_a_session_of_its_own(

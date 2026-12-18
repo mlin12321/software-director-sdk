@@ -162,7 +162,7 @@ async def test_each_member_is_told_of_the_org_in_the_names_its_type_gives(
 
     [to_bench, *_] = launcher.messages_to(member(service, "bench"))
     assert "You are the bench of" in to_bench
-    assert "Propose sub-teams to your chair" in to_bench
+    assert "propose sub-teams to your chair" in to_bench
     assert "Manager" not in to_bench and "your IC" not in to_bench
     # A member is told its part by the tools it has, not as a Manager.
     [referee] = [start for start in launcher.derived if "(referee)" in start.title]
@@ -202,8 +202,8 @@ def test_the_team_above_is_named_as_its_own_type_names_it():
 
     # Its own members by its own names, the one that reviews it by theirs.
     assert "If you are the Engineer" in told and "If you are the Checker" in told
-    assert "The IC one team up reviews it" in told
-    assert "Propose sub-teams to your Lead" in told
+    assert "the IC one team up reviews it" in told
+    assert "propose sub-teams to your Lead" in told
 
 
 def test_a_text_of_the_directors_own_names_no_member_by_itself():

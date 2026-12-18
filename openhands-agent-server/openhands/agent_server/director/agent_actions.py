@@ -28,6 +28,7 @@ from openhands.agent_server.director.models import (
 )
 from openhands.agent_server.director.org_store import (
     is_division_lead,
+    session_team_id,
     team_ref,
     utc_now,
 )
@@ -45,6 +46,8 @@ from openhands.agent_server.director.split import (
     proposed_teams,
 )
 from openhands.sdk.errors import Conflict, Invalid, NotFound
+from openhands.sdk.utils.truncate import maybe_truncate
+from openhands.tools.terminal.constants import MAX_CMD_OUTPUT_SIZE
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,14 @@ class Caller:
     def reviews(self) -> bool:
         """Whether it is an IC that calls from its review conversation."""
         return self.mode == "review"
+
+
+def as_a_result(text: str) -> str:
+    """What a tool that reads the org returns of ``text``: no more of it
+    than the terminal returns of a command's output, cut in the middle and
+    said to be cut, so that a long read costs an agent of the org what a
+    long command costs any agent."""
+    return maybe_truncate(text, truncate_after=MAX_CMD_OUTPUT_SIZE)
 
 
 def caller_of(service: DirectorService, conversation_id: UUID) -> Caller:
@@ -661,6 +672,32 @@ def submit_review(service: DirectorService, caller: Caller, summary: str) -> str
         raise Conflict("Your team's work already waits for its review")
     if node.parent_id is None:
         raise Conflict("A session's work is reviewed from here; nothing is submitted")
+    session = store.session_of(node)
+    if review is None and node.set_aside is not None:
+        # A message from above took the accepted review away. With nothing
+        # committed since, the message asked for no new work.
+        if node.set_aside.commit == service.checkouts.version(Path(node.worktree_path)):
+            review = store.set_review(node.id, node.set_aside, set_aside=None).review
+        else:
+            store.update_place(node.id, set_aside=None)
+    if (
+        review is not None
+        and review.state == "accepted"
+        and review.commit
+        and review.commit == service.checkouts.version(Path(node.worktree_path))
+        # What a session hands in is also how its teams are: its top team
+        # may submit again with no commit, and so may a team with teams.
+        and session is not None
+        and node.id != session_team_id(session.team_id, session.id)
+        and not store.below(node.id)
+    ):
+        # A review of the same commit again reads what was read, to accept it.
+        raise Conflict(
+            "This work was accepted as it is, and nothing was committed "
+            "since: there is nothing new to review. Your team's part is "
+            "done until a new task is sent to you. If you were given one, do "
+            "it and commit it first."
+        )
     _started_on(service, node)
     unfinished = [
         team

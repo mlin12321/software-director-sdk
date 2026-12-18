@@ -46,6 +46,25 @@ def test_what_a_team_recorded_is_read_by_member_and_replaced_only_as_it_was_read
     assert store.read(reports_file("services/api")) is not None
 
 
+def test_a_report_is_added_to_what_a_team_recorded_once():
+    store = a_store()
+    first = report("ic", "Chose sqlite.", "2026-01-01T00:00:00Z").model_copy(
+        update={"id": "one"}
+    )
+    later = report("ic", "Indexed it.", "2026-01-02T00:00:00Z").model_copy(
+        update={"id": "two"}
+    )
+
+    store.add_report("services/api", later)
+    store.add_report("services/api", first)
+    store.add_report("services/api", later)
+
+    assert store.reports("services/api") == [first, later]
+    # A landing that brings the same report adds nothing.
+    take_in(store, reports={"services/api": [first]})
+    assert store.reports("services/api") == [first, later]
+
+
 def test_what_became_of_the_teams_below_is_added_once():
     store = a_store()
     event = TeamEvent(id="e1", at="2026-01-01T00:00:00Z", kind="accepted", team="api")

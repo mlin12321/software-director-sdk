@@ -15,6 +15,7 @@ from openhands.agent_server.conversation_service import (
     ToolParams,
     UnavailableAgentTool,
 )
+from openhands.agent_server.director.environment import shells
 from openhands.agent_server.director.headline import (
     TeamSummary,
     parse_summary,
@@ -25,7 +26,9 @@ from openhands.agent_server.director.models import AgentKind, IsolationMode, Usa
 from openhands.agent_server.director.pricing import priced
 from openhands.agent_server.event_service import (
     ActionGuard,
+    ConversationAlreadyRunning,
     ConversationRunLimitExceeded,
+    EventService,
     ResumeAdapter,
 )
 from openhands.agent_server.launch import launch_error
@@ -48,6 +51,7 @@ from openhands.sdk.conversation.request import (
 from openhands.sdk.conversation.state import ConversationExecutionStatus
 from openhands.sdk.conversation.title_utils import strip_reasoning_blocks
 from openhands.sdk.errors import Conflict, Invalid, NotFound, Unprocessable
+from openhands.sdk.event import ActionEvent, Event, ObservationBaseEvent
 from openhands.sdk.event.condenser import Condensation
 from openhands.sdk.event.conversation_error import ConversationErrorEvent
 from openhands.sdk.launch import AgentLaunchError, LaunchStoreError
@@ -62,9 +66,18 @@ from openhands.sdk.profiles.resolver import ProfileNotFound
 from openhands.sdk.security.confirmation_policy import NeverConfirm
 from openhands.sdk.tool.client_tool import ClientToolRegistrationError
 from openhands.sdk.tool.spec import Tool
+from openhands.tools.terminal.impl import TerminalExecutor
 
 
 logger = get_logger(__name__)
+
+# For how long a message waits for the tool calls of a conversation to get
+# their results before it is sent anyway, and how often that is looked at.
+OPEN_CALLS_WAIT_SECONDS = 60.0
+OPEN_CALLS_POLL_SECONDS = 0.25
+# How many of a conversation's last events are looked at for them: a step's
+# calls and results are its last events.
+OPEN_CALLS_LOOKED_AT = 200
 
 # On every conversation the director starts itself, so that a client can tell
 # them from the ones a human started. An IC that runs as the conversation a
@@ -253,6 +266,15 @@ class TeamLauncher(Protocol):
     def on_resume(self, adapter: ResumeAdapter) -> Callable[[], None]:
         """Pass the saved agent of any conversation that is loaded again
         through ``adapter`` before it starts, until stopped."""
+        ...
+
+    def fresh_shell(self, conversation_id: UUID, *, always: bool) -> bool:
+        """Start the shell of a conversation's terminal again, as it was
+        given, if it has exited or ``always``. Safe from any thread.
+
+        Returns:
+            Whether the terminal has a new shell now.
+        """
         ...
 
     async def summarize(self, conversation_id: UUID, task: str) -> TeamSummary | None:
@@ -507,15 +529,64 @@ class ConversationTeamLauncher:
         if event_service is None:
             raise NotFound(f"Conversation {conversation_id} does not exist")
         message = Message(role="user", content=[TextContent(text=text)])
-        try:
-            await event_service.send_message(message, True)
-        except ConversationRunLimitExceeded:
-            # The message is saved; only the run still has to start.
+        if isinstance(event_service.get_conversation().agent, ACPAgent):
+            # An agent that runs its own tools writes no calls of ours to
+            # stand between, and a message to it replaces its prompt.
             try:
-                await event_service.run(wait_for_capacity=True)
-            except ValueError:
-                # Already running, so the agent reads the message anyway.
-                pass
+                await event_service.send_message(message, True)
+            except ConversationRunLimitExceeded:
+                # The message is saved; only the run still has to start.
+                with suppress(ValueError):
+                    await event_service.run(wait_for_capacity=True)
+            return
+        await event_service.stop_goal_loop()
+        await self._write_between_steps(event_service, message)
+        try:
+            await event_service.run()
+        except (ConversationRunLimitExceeded, ConversationAlreadyRunning):
+            # The message is saved. A run that goes on reads it; one that
+            # is ending, or has no room yet, is started for it.
+            with suppress(ValueError):
+                await event_service.run_saved_message_when_free()
+        except ValueError:
+            pass
+
+    async def _write_between_steps(
+        self, event_service: EventService, message: Message
+    ) -> None:
+        """Write a message once every tool call of the conversation has its
+        result.
+
+        A step writes its tool calls, lets go of the conversation for a
+        moment before it runs them, and writes their results after. A
+        message that is written in that moment stands between the calls and
+        their results, and a model that wants each result right after its
+        call (Bedrock, Anthropic) refuses the conversation from then on. The
+        director writes to agents at any time, so the look and the write
+        are one hold of the conversation: a step cannot write its calls in
+        between. Calls that stay open (one that waits to be confirmed) are
+        waited for ``OPEN_CALLS_WAIT_SECONDS`` at most.
+        """
+        conversation = event_service.get_conversation()
+        state = conversation.state
+
+        def write(anyway: bool) -> bool:
+            with state:
+                if not anyway and _has_open_calls(
+                    state.active_branch(OPEN_CALLS_LOOKED_AT)
+                ):
+                    return False
+                conversation.send_message(message)
+                return True
+
+        waited = 0.0
+        while waited < OPEN_CALLS_WAIT_SECONDS:
+            if await event_service.run_state_op(write, False):
+                return
+            await asyncio.sleep(OPEN_CALLS_POLL_SECONDS)
+            waited += OPEN_CALLS_POLL_SECONDS
+        logger.warning("A message is sent to a conversation whose calls stay open")
+        await event_service.run_state_op(write, True)
 
     async def started(self, conversation_id: UUID) -> StartedAgent | None:
         event_service = await self._conversations.get_event_service(conversation_id)
@@ -615,6 +686,20 @@ class ConversationTeamLauncher:
     def on_resume(self, adapter: ResumeAdapter) -> Callable[[], None]:
         return self._conversations.add_resume_adapter(adapter)
 
+    def fresh_shell(self, conversation_id: UUID, *, always: bool) -> bool:
+        running = (self._conversations._event_services or {}).get(conversation_id)
+        try:
+            agent = running.get_conversation().agent if running else None
+            tool = agent.tools_map.get("terminal") if agent else None
+        except (RuntimeError, ValueError):
+            return False
+        executor = getattr(tool, "executor", None)
+        if not isinstance(executor, TerminalExecutor):
+            return False
+        if not always and not shells.has_exited(executor):
+            return False
+        return shells.start_again(executor)
+
     async def summarize(self, conversation_id: UUID, task: str) -> TeamSummary | None:
         agent = await self._agent(conversation_id)
         if isinstance(agent, ACPAgent):
@@ -682,6 +767,18 @@ class ConversationTeamLauncher:
             conversation_id,
             UpdateConversationRequest(tags={**info.tags, **HUMAN_JOINED}),
         )
+
+
+def _has_open_calls(events: Sequence[Event]) -> bool:
+    """Whether a tool call among ``events`` has no result after it. A call
+    that could not be read counts too: its error is written as its result."""
+    answered: set[str] = set()
+    for event in reversed(events):
+        if isinstance(event, ObservationBaseEvent):
+            answered.add(event.tool_call_id)
+        elif isinstance(event, ActionEvent) and event.tool_call_id not in answered:
+            return True
+    return False
 
 
 def _kind_of(agent: AgentBase) -> dict[str, Any]:
