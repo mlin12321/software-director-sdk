@@ -103,10 +103,8 @@ class HeldTaskManager(TaskManager):
         )
         return conversation
 
-    def _run_until_finished(
-        self, task_id: str, conversation: LocalConversation
-    ) -> None:
-        super()._run_until_finished(task_id, conversation)
+    def _run_until_finished(self, task_id: str, conversation: LocalConversation) -> int:
+        rejected = super()._run_until_finished(task_id, conversation)
         out_of_steps = any(
             isinstance(event, ConversationErrorEvent)
             and event.code == "MaxIterationsReached"
@@ -116,12 +114,12 @@ class HeldTaskManager(TaskManager):
             conversation.state.execution_status != ConversationExecutionStatus.ERROR
             or not out_of_steps
         ):
-            return
+            return rejected
         # What it found is in its history, which ends with it: it is asked
         # for it once.
         conversation.max_iteration_per_run = _STEPS_TO_REPORT
         conversation.send_message(OUT_OF_STEPS)
-        super()._run_until_finished(task_id, conversation)
+        return rejected + super()._run_until_finished(task_id, conversation)
 
     def _run_task(self, task: Task, prompt: str) -> Task:
         try:

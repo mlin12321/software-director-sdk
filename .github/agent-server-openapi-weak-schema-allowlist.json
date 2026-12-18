@@ -364,5 +364,11 @@
     "kind": "unrestricted-additional-properties",
     "reason": "The arguments of a director tool call; each tool validates them against its own action schema, which GET /api/director/tools lists.",
     "owner": "Agent Director fork"
+  },
+  {
+    "pointer": "/components/schemas/MarketplaceCatalogEntry/properties/manifest/anyOf/0/additionalProperties",
+    "kind": "unrestricted-additional-properties",
+    "reason": "Raw catalog JSON of an MCP server, App or automation template; its schema is owned by the OpenHands/extensions catalogs and clients pass it to their install forms unchanged.",
+    "owner": "OpenHands OSS"
   }
 ]
