@@ -134,7 +134,7 @@ async def test_the_org_has_a_sessions_sub_teams_once_its_work_is_accepted(
     assert service.org_load.org.place(division_lead_of(service)) is not None
 
 
-async def test_what_a_session_drafts_is_the_teams_once_its_work_is_accepted(
+async def test_what_a_session_reports_is_the_teams_at_once_and_once_only(
     service: DirectorService,
 ):
     await use(service, ic(service), ReportTool, ReportAction(text="Chose REST."))
@@ -142,7 +142,10 @@ async def test_what_a_session_drafts_is_the_teams_once_its_work_is_accepted(
     assert [r.text for r in service.team_history.reports_of(node(service, "root"))] == [
         "Chose REST."
     ]
-    assert service.org_load.team_memory.reports("", "ic") == []
+    # It is the team's whatever becomes of the session's work.
+    assert [r.text for r in service.org_load.team_memory.reports("", "ic")] == [
+        "Chose REST."
+    ]
 
     await landed(service)
 
@@ -180,7 +183,10 @@ async def test_what_is_recorded_while_work_lands_is_not_lost(
     kept = service.org_load.team_memory.reports(
         "", "ic"
     ) + service.session_drafts.reports(root.id)
-    assert sorted(report.text for report in kept) == ["Chose JSON.", "Chose REST."]
+    assert sorted({report.id: report.text for report in kept}.values()) == [
+        "Chose JSON.",
+        "Chose REST.",
+    ]
 
 
 async def test_what_became_of_a_sessions_teams_is_on_record_once_it_is_accepted(
@@ -209,8 +215,6 @@ async def test_what_a_reviewer_records_is_the_teams_once_the_work_is_accepted(
     asked = division_lead_ic(service)
     assert asked is not None
     await use(service, asked, ReportTool, ReportAction(text="Read the diff twice."))
-
-    assert service.org_load.team_memory.reports("", "ic") == []
 
     await use(service, asked, ReviewTeamTool, accept(node(service, "root").id))
 
@@ -465,7 +469,10 @@ async def test_work_is_accepted_and_a_team_the_org_lost_meanwhile_stays_gone(
     [left] = service.org_load.team_memory.former("services.api")
     assert (left.ended, left.above) == ("not_taken", "root")
     assert [report.text for report in left.reports] == ["Refunds are in."]
-    assert service.org_load.team_memory.reports("services/api", "ic") == []
+    # What it reported was the directory's team's from when it was written.
+    assert [
+        r.text for r in service.org_load.team_memory.reports("services/api", "ic")
+    ] == ["Refunds are in."]
     assert "not_taken" in [e.kind for e in record_of(service, "root")]
 
 
@@ -638,9 +645,12 @@ async def test_contracts_and_reports_a_session_writes_are_the_orgs_on_accept(
     report(service, place, "ic", "The old jobs team retried forever.")
     session_contracts(service, place, "Jobs are idempotent.")
 
-    # Until its work is accepted they are the session's alone.
+    # Until its work is accepted the contracts are the session's alone;
+    # what it reported is the team's at once.
     assert service.org_load.team_memory.read(API_CONTRACTS) is None
-    assert service.org_load.team_memory.reports("services/api", "ic") == []
+    assert [
+        r.text for r in service.org_load.team_memory.reports("services/api", "ic")
+    ] == ["The old jobs team retried forever."]
     assert own_contracts(service, place) == "Jobs are idempotent.\n"
     assert [r.text for r in service.team_history.reports_of(place)] == [
         "The old jobs team retried forever."
@@ -823,7 +833,10 @@ async def test_what_a_session_wrote_for_a_team_that_was_replaced_is_not_the_new_
     await session_accepted(service, top, conversation)
 
     assert service.org_load.team_memory.read(API_SPEC) is None
-    assert service.org_load.team_memory.reports("services/api", "ic") == []
+    # What it reported was the directory's team's from when it was written.
+    assert [
+        r.text for r in service.org_load.team_memory.reports("services/api", "ic")
+    ] == ["Chose a ledger."]
     [left] = service.org_load.team_memory.former("services.api")
     # It is kept for the team that has its directory now.
     assert (left.ended, left.above) == ("not_taken", "services.api")
@@ -846,7 +859,7 @@ async def test_a_team_only_the_session_renamed_is_renamed_in_the_org(
     assert waiting(service, top) == []
 
 
-async def test_closing_a_session_leaves_the_org_nothing_it_never_had_accepted(
+async def test_closing_a_session_leaves_the_org_its_reports_and_no_unaccepted_document(
     service: DirectorService,
 ):
     top, conversation = await at_api(service)
@@ -860,7 +873,10 @@ async def test_closing_a_session_leaves_the_org_nothing_it_never_had_accepted(
     await service.work_queue.settled()
 
     assert service.org_load.team_memory.read(API_SPEC) is None
-    assert service.org_load.team_memory.reports("services/api", "ic") == []
+    # What it reported stays: what was learnt holds whatever became of the work.
+    assert [
+        r.text for r in service.org_load.team_memory.reports("services/api", "ic")
+    ] == ["Chose a ledger."]
     # Nor is it on the org's record that it was closed.
     assert "session_closed" not in [e.kind for e in record_of(service, "root")]
     assert service.session_records.drafts(place.session) == {}
@@ -1057,7 +1073,6 @@ async def test_settled_before_the_code_is_accepted_it_all_lands_in_one_step(
     settled = await use(service, asked, SettleTeamsTool, SettleTeamsAction())
     assert not settled.is_error and "when the IC" in settled.text
     assert path_of(service, JOBS) == "services/api/workers"
-    assert service.org_load.team_memory.reports("services/api", "ic") == []
     before = refs(repo)
 
     await use(service, division_lead_ic(service, top), ReviewTeamTool, accept(top))
