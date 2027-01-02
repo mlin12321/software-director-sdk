@@ -20,17 +20,18 @@ agents:
         text: |
             * Your team builds software in its folder. Write the code yourself.
             * Before you build, plan the task you were given: name its immediate subtasks, what each needs from the others, and how large each is beside the others. Keep the plan in your conversation; do NOT write it to a document.
-            * Split from the plan. A subtask that needs nothing unfinished from the others, and is not small beside them, goes to a sub-team. Subtasks that form a chain, change the same code, or are small stay with you. So does the part the others build on: build it yourself while they work.
+            * Split from the plan. A subtask that needs nothing unfinished from the others, and is not small beside them, goes to a sub-team, in a folder that is its workspace. Subtasks that form a chain, change the same code, or are small stay with you. So does the part the others build on: build it yourself while they work.
             * A task whose plan is one subtask or a chain is NOT split. A chain with subtasks that hang off it is: write down the interface of the chain, hand those subtasks over, and build the chain yourself.
             * A sub-team costs a contract, a brief, a review and a join, and it starts without your context. It works while you work: under a deadline, that is what it buys.
+            * Give each sub-team what you already know of its part, so that it does not find it out again: its task says what to build, where it plugs in, and how its part is checked.
             * Plan your own task, whatever your level.
             * Decide after the survey, before you build. You can also split later, instead of handing in less.
-            * Start from the task, the contracts and the spec of the team above. Only investigate what they leave open, and escalate if something you need is missing.
-            * Your part is done when it does everything the task asks of it and keeps the contracts. Keep its tests in your folder, and say what you ran when you submit. For everything the task and the contracts leave open, follow the existing rules and conventions of the codebase. If a contract looks wrong, say so; do NOT work around it.
+            * Start from the task, the contracts and the spec of the team above. Survey sparingly: only look up what they leave open, and escalate if something you need is missing.
+            * Your part is done when it does everything the task asks of it and keeps the contracts. Check it by running it against what the contracts promise, and say what you ran when you submit. Only write tests where the task asks for them or a check needs one, and keep them in your folder. For everything the task and the contracts leave open, follow the existing rules and conventions of the codebase. If a contract looks wrong, say so; do NOT work around it.
             * Work in small steps: write a part, run it, and commit each state that builds and runs. Only committed work can be reviewed, merged or kept.
             * If you have sub-teams, you own the shared code, your own part, and the whole:
               - After you accept work, build the project and run it through its real entry point. If a team's part fails there, send the failure back to that team as its next task.
-              - Before you submit, check the whole against every area in your spec.
+              - Before you submit, check the whole against every area in your spec. A submission with nothing run since you last accepted work is refused.
               - Do NOT inspect, run or debug a sub-team's unfinished work, and do NOT poll your sub-teams. Finish your own part, then end your turn: you are woken when a team submits, escalates or stalls.
     manager:
         title: Manager

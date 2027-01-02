@@ -846,6 +846,18 @@ WHOLE_TASK = (
 )
 
 
+FOLDER_NOW = (
+    "Your folder is your team's workspace. It holds this now. Everything you "
+    "need to start is in this message, so survey sparingly: open only what "
+    "your task sends you to."
+)
+FOLDER_EMPTY = (
+    "Your folder is your team's workspace, and it is empty. Everything you "
+    "need to start is in this message, so survey sparingly: open only what "
+    "your task sends you to."
+)
+
+
 def brief(
     place: SessionTeam,
     role: str,
@@ -858,11 +870,14 @@ def brief(
     titles: Mapping[str, str],
     role_said: str = "",
     whole: str = "",
+    holds: Sequence[str] | None = None,
     names: Names,
 ) -> str:
     """The first message of an agent: who it is and what it works to.
 
     Args:
+        holds: The files its team's folder holds now, each with its count
+            of lines; None for an agent that is not told.
         whole: The task of the team at the top of its session, for a team
             below it: what its own task was cut from, word for word.
         role_said: How the org works and what its part in it is.
@@ -890,6 +905,8 @@ def brief(
     lines += ["", "Task of the team:", task]
     if whole:
         lines += ["", WHOLE_TASK, whole]
+    if holds is not None:
+        lines += ["", FOLDER_NOW if holds else FOLDER_EMPTY, *holds]
     lines += _of_the_team(documents, context)
     lines.append("")
     if works:

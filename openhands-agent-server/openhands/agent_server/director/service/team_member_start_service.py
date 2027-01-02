@@ -59,6 +59,7 @@ from openhands.agent_server.director.service.team_type_service import (
     TeamTypeService,
 )
 from openhands.agent_server.director.service.work_queue_service import WorkQueueService
+from openhands.agent_server.director.split import folder_listing
 from openhands.sdk.errors import Conflict, NotFound
 from openhands.sdk.logger import get_logger
 from openhands.sdk.tool.spec import Tool
@@ -144,9 +145,21 @@ class TeamMemberStartService:
             titles=self.team_types.type_of(place).titles,
             role_said=self.team_types.role_text(place, role),
             whole=self._whole_task(place, role),
+            holds=self._folder_now(place, role),
             names=self.team_types.team(place).names,
         )
         return text, json.dumps(steady(context))
+
+    def _folder_now(self, place: SessionTeam, role: str) -> list[str] | None:
+        """What the folder of a team below the session's top holds when its
+        IC starts, as the team above has it; None for any other agent."""
+        store = self.org()
+        if role != self.team_types.team(place).writer or store.opens_session(place):
+            return None
+        above = store.place(place.parent_id) if place.parent_id else None
+        if above is None or not place.boundary.path:
+            return None
+        return folder_listing(Path(above.worktree_path), place.boundary.path)
 
     def _whole_task(self, place: SessionTeam, role: str) -> str:
         """What was asked of the team a session was opened at, for the member

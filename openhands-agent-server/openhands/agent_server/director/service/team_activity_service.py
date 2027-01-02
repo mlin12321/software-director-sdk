@@ -72,6 +72,7 @@ class TeamActivityService:
     _seen: dict[str, int] = field(default_factory=dict, init=False)
     # When each agent last read or ran something.
     _looked_at: dict[str, datetime] = field(default_factory=dict, init=False)
+    _ran_at: dict[str, datetime] = field(default_factory=dict, init=False)
     # The reviews an agent was told once to look at before it accepts.
     _told_to_look: set[tuple[str, str]] = field(default_factory=set, init=False)
     _turned_to: dict[str, datetime] = field(default_factory=dict, init=False)
@@ -106,7 +107,17 @@ class TeamActivityService:
             self._seen[conversation] = self._seen.get(conversation, 0) + 1
             if call.tool not in _NO_LOOK:
                 self._looked_at[conversation] = call.at
+            if call.tool == "terminal":
+                self._ran_at[conversation] = call.at
         return None
+
+    def ran_since(self, conversation_id: str | None, then: datetime) -> bool | None:
+        """Whether an agent ran a command since ``then``; None where it was
+        never seen to run one (an agent that runs its own tools or has no
+        shell, or none run since the server started)."""
+        with self._lock:
+            last = self._ran_at.get(conversation_id or "")
+        return None if last is None else last >= then
 
     def looked_since(self, conversation_id: str, then: datetime) -> bool | None:
         """Whether an agent read or ran anything since ``then``; None where

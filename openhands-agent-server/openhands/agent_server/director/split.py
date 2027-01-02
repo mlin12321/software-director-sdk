@@ -433,6 +433,35 @@ def not_a_folder(child: SplitChild, checkout: Path) -> str | None:
     )
 
 
+FOLDER_LISTED = 150
+"""The most files of its folder a team is shown when it starts."""
+
+
+def folder_listing(checkout: Path, folder: str) -> list[str]:
+    """The files a team's folder holds now, each with its count of lines,
+    for a team to start from without looking: at most ``FOLDER_LISTED``,
+    and then how many more. Empty when the folder is not there or holds
+    none."""
+    top = checkout / folder
+    if not top.is_dir():
+        return []
+    files = sorted(
+        found
+        for found in top.rglob("*")
+        if found.is_file() and ".git" not in found.relative_to(checkout).parts
+    )
+    lines = []
+    for found in files[:FOLDER_LISTED]:
+        try:
+            count = sum(1 for _ in found.open("rb"))
+        except OSError:
+            continue
+        lines.append(f"{found.relative_to(checkout).as_posix()} ({count} lines)")
+    if len(files) > FOLDER_LISTED:
+        lines.append(f"... and {len(files) - FOLDER_LISTED} more files")
+    return lines
+
+
 def clean_path(path: str) -> str:
     """A repo-relative POSIX path without empty, ``.`` or ``..`` segments.
 
