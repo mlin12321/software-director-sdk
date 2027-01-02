@@ -1669,6 +1669,13 @@ class SessionTeamInput(OrgNodeInput):
     session: str = Field(description="The session it belongs to.")
     worktree_path: str
     branch: str
+    merged_at: str = Field(
+        default="",
+        description=(
+            "ISO 8601 timestamp of when the work of a team below was last "
+            "accepted into its checkout; '' when none was."
+        ),
+    )
     agents: list[AgentRef] = Field(default_factory=list)
     status: NodeStatus
     escalations: list[Escalation] = Field(

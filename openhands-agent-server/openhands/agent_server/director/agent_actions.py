@@ -699,6 +699,18 @@ def submit_review(service: DirectorService, caller: Caller, summary: str) -> str
             "it and commit it first."
         )
     _started_on(service, node)
+    if node.merged_at and (
+        service.team_activity.ran_since(
+            service.team_types.writer_conversation(node),
+            datetime.fromisoformat(node.merged_at),
+        )
+        is False
+    ):
+        raise Conflict(
+            "Work of a team below came into your checkout, and you have "
+            "run nothing since. Build the whole and run it through its real "
+            "entry point, fix or send back what fails there, then submit."
+        )
     unfinished = [
         team
         for team in store.below(node.id)

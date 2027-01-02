@@ -935,6 +935,9 @@ class ReviewService:
     ) -> None:
         """Keep that the work is accepted, in the tree and in the record of
         the team above."""
+        # What the IC above hands in next holds this work, merged or written
+        # into a checkout they share: it runs the whole before it does.
+        self.org().update_place(above.id, merged_at=utc_now())
         assert place.review is not None
         store = self.org()
         place_id = place.id
