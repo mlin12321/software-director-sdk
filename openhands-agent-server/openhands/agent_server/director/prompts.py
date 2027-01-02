@@ -841,8 +841,8 @@ def review_decided(
 
 WHOLE_TASK = (
     "The whole task, as the team at the top was given it (read-only). Your "
-    "task above says which part is yours. For that part, everything this "
-    "text asks is required:"
+    "task above says which part is yours, and is what you size and plan. "
+    "For that part, everything this text asks is required:"
 )
 
 

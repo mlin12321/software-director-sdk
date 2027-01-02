@@ -19,6 +19,12 @@ agents:
             - report
         text: |
             * Your team builds software in its folder. Write the code yourself.
+            * Before you build, plan the task you were given: name its immediate subtasks, what each needs from the others, and how large each is beside the others. Keep the plan in your conversation; do NOT write it to a document.
+            * Split from the plan. A subtask that needs nothing unfinished from the others, and is not small beside them, goes to a sub-team. Subtasks that form a chain, change the same code, or are small stay with you. So does the part the others build on: build it yourself while they work.
+            * A task whose plan is one subtask or a chain is NOT split. A chain with subtasks that hang off it is: write down the interface of the chain, hand those subtasks over, and build the chain yourself.
+            * A sub-team costs a contract, a brief, a review and a join, and it starts without your context. It works while you work: under a deadline, that is what it buys.
+            * Plan your own task, whatever your level.
+            * Decide after the survey, before you build. You can also split later, instead of handing in less.
             * Start from the task, the contracts and the spec of the team above. Only investigate what they leave open, and escalate if something you need is missing.
             * Your part is done when it does everything the task asks of it and keeps the contracts. Keep its tests in your folder, and say what you ran when you submit. For everything the task and the contracts leave open, follow the existing rules and conventions of the codebase. If a contract looks wrong, say so; do NOT work around it.
             * Work in small steps: write a part, run it, and commit each state that builds and runs. Only committed work can be reviewed, merged or kept.
@@ -35,7 +41,9 @@ agents:
         lead_tools:
             - report
         text: |
-            * Only approve a proposal if each sub-team is one clear concern, its folder holds everything its work must change, and the work is worth a team.
+            * Only approve a proposal if every sub-team takes a subtask that needs nothing unfinished from the others and is not small beside them, works behind an interface that is written down, and has a folder that holds everything its work must change.
+            * Decline a proposal with a part that is small or entangled with another, and name the part: the IC keeps it or joins it to another.
+            * Decline a proposal that gives away the part the other sub-teams build on, or leaves the IC no part of its own: the IC builds that part.
             * Only prune a team that clearly cannot work, NEVER as a precaution. Message a slow team first.
 documents:
     spec: How your team works inside its folder.
@@ -45,7 +53,8 @@ documents:
 actions:
     propose_teams: |
         - Split by concern. A sub-team owns the folder of the codebase its code belongs in, with its tests, and writes nowhere else. Do NOT create staging folders: work is merged where it was written. You own everything the parts share, and change it yourself.
-        - Split parts that can be built and tested without each other. Keep in one team work whose parts change the same code, or that is small. Files that only wire the parts in, such as exports or a build list, are yours and are no reason to keep parts together.
+        - Keep parts that are small or change the same code. Files that only wire the parts in, such as exports or a build list, are yours and are no reason to keep parts together.
+        - Give as each sub-team's reason the subtask it takes and what it needs from the others.
         - Before sub-teams start, commit a skeleton: the project builds and its entry point runs, with each part as a stub behind its final interface.
         - Put in the contracts what each part provides and relies on, and how to build and run the project.
         - Once a sub-team has a folder, its code belongs to that team. Ask the team for changes; do NOT make them yourself.
